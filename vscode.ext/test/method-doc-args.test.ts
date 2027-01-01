@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'url';
-import { parse, positionToOffset } from '@parser3-apus/parser';
+import { offsetToPosition, parse, positionToOffset } from '@parser3-apus/parser';
 import { CodeActionKind } from 'vscode-languageserver/node';
 import type { CodeAction, Diagnostic } from 'vscode-languageserver/node';
 import { validateCatalog } from '@parser3-apus/catalog';
@@ -150,6 +150,76 @@ describe('method-doc-args diagnostics', () => {
     expect(parseDiagnosticRuleSettings({ rules: { 'method-doc-args': 'information' } })['method-doc-args']).toBe('information');
   });
 
+  it('ignores lowercase Latin prose in colon, ASCII hyphen and empty brackets forms', () => {
+    const text = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@run[aKnown]',
+      '## aKnown[$.fieldName[fieldOptions ...]] — вложенное.',
+      '## storeTrue: флаг.',
+      '## storeTrue:',
+      '## store-опция',
+      '## dest-правило',
+      '## create[] без опций',
+      '## zzz — явная ссылка.',
+      '## word.opt — опция.',
+      '## word[...] — явная ссылка.',
+      '## word(...) — явная ссылка.',
+      '## aKnwn: опечатка параметра.',
+      '## Параметр: кириллица.',
+      '## aKnown: известный параметр.',
+      '## fieldNmae: вложенное имя.',
+      '  $result[ok]',
+    ].join('\n');
+    const diagnostics = docArgDiagnostics(diagnose(text));
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([
+      11,
+      12,
+      13,
+      14,
+      15,
+      18,
+    ]);
+    expect(diagnostics[0]?.message).toContain('zzz');
+    expect(diagnostics[4]?.message).toContain('aKnwn');
+    expect(diagnostics[4]?.message).toContain('; возможно, имелось в\u00a0виду «aKnown»');
+    expect(diagnostics[4]?.data).toEqual({ suggestion: 'aKnown' });
+    expect(diagnostics[5]?.message).toContain('fieldNmae');
+    expect(diagnostics[5]?.message).not.toContain('возможно');
+    expect(diagnostics[5]?.data).toBeUndefined();
+    const prosePosition = offsetToPosition(text, text.indexOf('storeTrue:') + 1);
+    const proseActions = getCodeActionsForFile(
+      undefined,
+      fileOf(text),
+      prosePosition,
+      diagnostics,
+    );
+    expect(
+      proseActions.some((action) => action.title === 'Удалить строку комментария'),
+    ).toBe(false);
+  });
+
+  it('uses nested names and variadic options for lowercase prose closeness', () => {
+    const text = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@aggregate[*aConds]',
+      '## aOptions: опции.',
+      '## aOptons: опечатка опции.',
+      '## aCnds: опечатка variadic-параметра.',
+      '## storeTrue: флаг.',
+      '  $result[ok]',
+    ].join('\n');
+    const diagnostics = docArgDiagnostics(diagnose(text));
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([6, 7]);
+    expect(diagnostics[0]?.data).toEqual({ suggestion: 'aOptions' });
+    expect(diagnostics[1]?.data).toEqual({ suggestion: 'aConds' });
+  });
+
   it('ignores result documentation lines with and without explicit locals', () => {
     const text = [
       '@CLASS',
@@ -193,10 +263,9 @@ describe('method-doc-args diagnostics', () => {
       '  $result[ok]',
     ].join('\n');
     const diagnostics = docArgDiagnostics(diagnose(text));
-    expect(diagnostics.map((item) => item.range.start.line)).toEqual([10, 11, 13]);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([10, 13]);
     expect(diagnostics[0]?.message).toContain('aMissing');
     expect(diagnostics[1]?.message).toContain('aMissing');
-    expect(diagnostics[2]?.message).toContain('aMissing');
   });
 
   it('treats uppercase prose as plain text and validates known references only', () => {

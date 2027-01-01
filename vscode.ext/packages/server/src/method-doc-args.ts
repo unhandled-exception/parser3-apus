@@ -14,6 +14,7 @@ import {
 import { suggestIdentifier } from './typo-suggest';
 import {
   collectBracketIdentifiers,
+  DocLineReference,
   isReferenceProse,
   parseDocReference,
 } from './doc-arg-core';
@@ -26,6 +27,14 @@ export interface MethodDocArgsItem {
 
 function suggestionNote(suggestion: string | undefined): string {
   return suggestion ? `; возможно, имелось в\u00a0виду «${suggestion}»` : '';
+}
+
+function isSuppressibleLowercaseProse(reference: DocLineReference): boolean {
+  return (
+    reference.form === 'colon' ||
+    reference.form === 'hyphen' ||
+    reference.form === 'empty-brackets'
+  );
 }
 
 function methodDocLines(lines: TextLine[], method: MethodDeclaration): TextLine[] {
@@ -80,6 +89,14 @@ export function methodDocArgsDiagnostics(
       if (
         isReferenceProse(parsed, allowedNames) &&
         !lowerSuggestionNames.has(parsed.paramName.toLowerCase())
+      ) {
+        continue;
+      }
+      if (
+        !parsed.uppercaseStart &&
+        isSuppressibleLowercaseProse(parsed) &&
+        !allowedNames.has(parsed.paramName) &&
+        suggestIdentifier(parsed.paramName, allowedNames) === undefined
       ) {
         continue;
       }

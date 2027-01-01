@@ -25,6 +25,7 @@ import {
 } from '../packages/server/src';
 import * as variables from '../packages/server/src/variables';
 import * as diagnosticsModule from '../packages/server/src/diagnostics';
+import * as optionsModule from '../packages/server/src/options';
 
 const tmpDirs: string[] = [];
 
@@ -1282,6 +1283,56 @@ describe('method-doc-args hot path', () => {
     } finally {
       getFiles.mockRestore();
       getOrm.mockRestore();
+    }
+  });
+
+  it('suppresses lowercase prose without option resolution or project scans', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const targetPath = path.join(dir, 'doc_args_prose.p');
+    const text = [
+      '@CLASS',
+      'DocArgsProse',
+      '@OPTIONS',
+      'locals',
+      '@run[aKnown]',
+      '## storeTrue: флаг.',
+      '## store-опция',
+      '## dest-правило',
+      '## create[] без опций',
+      '## aKnown: известный параметр.',
+      '## aKnwn: опечатка параметра.',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(targetPath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const file = project.getFile(targetPath)!;
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['method-doc-args'] = 'warning';
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    const resolveOption = vi.spyOn(optionsModule, 'resolveOptionUsage');
+    try {
+      const diagnostics = collectDiagnostics({ file, project, rules }).filter(
+        (diagnostic) => diagnostic.code === 'method-doc-args',
+      );
+      expect(diagnostics.map((diagnostic) => diagnostic.range.start.line)).toEqual([10]);
+      expect(diagnostics[0]?.data).toEqual({ suggestion: 'aKnown' });
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(resolveOption).not.toHaveBeenCalled();
+    } finally {
+      getFiles.mockRestore();
+      getOrm.mockRestore();
+      resolveOption.mockRestore();
     }
   });
 

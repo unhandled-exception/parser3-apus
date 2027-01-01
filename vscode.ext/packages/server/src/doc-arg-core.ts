@@ -4,6 +4,14 @@
  */
 export interface DocLineReference {
   kind: 'param' | 'option';
+  form:
+    | 'option'
+    | 'brackets'
+    | 'parens'
+    | 'empty-brackets'
+    | 'colon'
+    | 'hyphen'
+    | 'dash';
   paramName: string;
   /** Смещения относительно полной строки (включая маркер `##`). */
   paramNameStart: number;
@@ -110,6 +118,7 @@ export function parseDocReference(content: string): DocLineReference | undefined
     while (keyEnd < content.length && isOptionKeyPart(content.charCodeAt(keyEnd))) keyEnd++;
     return {
       kind: 'option',
+      form: 'option',
       ...base,
       optionKey: content.slice(keyStart, keyEnd),
       optionKeyStart: keyStart,
@@ -117,14 +126,23 @@ export function parseDocReference(content: string): DocLineReference | undefined
     };
   }
   if (immediate === '[' || immediate === '(') {
-    return { kind: 'param', ...base };
+    if (immediate === '(') {
+      return { kind: 'param', form: 'parens', ...base };
+    }
+    let close = index + 1;
+    while (close < content.length && isSpaceTab(content[close])) close++;
+    return {
+      kind: 'param',
+      form: content[close] === ']' ? 'empty-brackets' : 'brackets',
+      ...base,
+    };
   }
   let separator = index;
   while (separator < content.length && isSpaceTab(content[separator])) separator++;
   const ch = content[separator];
-  if (ch === '—' || ch === '-' || ch === ':') {
-    return { kind: 'param', ...base };
-  }
+  if (ch === '—') return { kind: 'param', form: 'dash', ...base };
+  if (ch === '-') return { kind: 'param', form: 'hyphen', ...base };
+  if (ch === ':') return { kind: 'param', form: 'colon', ...base };
   return undefined;
 }
 
