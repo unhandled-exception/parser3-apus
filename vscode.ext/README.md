@@ -294,8 +294,8 @@ SQL-фрагментами тела методов PF2 (`_all*`/`join*Model` и�
   workspace; при включённом сервере она запускает его, при выключенном сообщает
   об ошибке.
 - **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) проверяет активный файл
-  Parser3 с несохранёнными правками, очищает результаты предыдущего скана и
-  других документов и показывает в Problems только этот файл.
+  Parser3 с несохранёнными правками (дожидается обновления индекса после `didChange`),
+  закрытые индексированные файлы — с диска, а закрытые неиндексированные возвращают `null`; очищает результаты предыдущего скана и другие документы и показывает в Problems только этот файл.
 - **Parser3 APUS: Clear Lint Diagnostics**
   (`parser3-apus.clearLintDiagnostics`) очищает все диагностики Parser3 APUS,
   включая результаты скана workspace; очистить результаты можно и из сводки
@@ -619,8 +619,8 @@ describe a custom SQL helper or wrapper in `.parser3-apus/catalog.json`:
   `parser3-apus.server.enabled` and an open workspace folder; it starts the
   server when enabled and reports an error when disabled.
 - **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) checks the active Parser3
-  file including unsaved edits, clears results of the previous workspace scan
-  and other documents, and shows only this file in Problems.
+  file including unsaved edits (waiting for the index update after `didChange`),
+  reads closed indexed files from disk and returns `null` for closed unindexed ones; it clears results of the previous workspace scan and other documents and shows only this file in Problems.
 - **Parser3 APUS: Clear Lint Diagnostics**
   (`parser3-apus.clearLintDiagnostics`) clears all Parser3 APUS diagnostics,
   including workspace scan results; you can also clear results from the Lint

@@ -108,3 +108,67 @@ export class DocumentManager {
     this.docs.clear();
   }
 }
+
+export interface PendingDocumentWorkStats {
+  waitCalls: number;
+  waitIterations: number;
+}
+
+/**
+ * Отслеживает фоновые задачи обновления/закрытия открытых документов и
+ * позволяет запросу дождаться согласованного состояния ProjectIndex.
+ */
+export class PendingDocumentWork {
+  private pending = new Set<Promise<void>>();
+  private waitCalls = 0;
+  private waitIterations = 0;
+
+  track(task: Promise<void>): void {
+    this.pending.add(task);
+    void task.finally(() => this.pending.delete(task));
+  }
+
+  get stats(): PendingDocumentWorkStats {
+    return { waitCalls: this.waitCalls, waitIterations: this.waitIterations };
+  }
+
+  async waitIdle(getWorkspaceReady: () => Promise<void>): Promise<void> {
+    this.waitCalls++;
+    for (;;) {
+      this.waitIterations++;
+      const pendingWorkspace = getWorkspaceReady();
+      const pending = [...this.pending];
+      await Promise.allSettled([pendingWorkspace, ...pending]);
+      if (pendingWorkspace === getWorkspaceReady() && this.pending.size === 0) return;
+    }
+  }
+
+  async settleLatest(
+    documents: DocumentManager,
+    uri: string,
+    getWorkspaceReady: () => Promise<void>,
+  ): Promise<{
+    state: ReturnType<DocumentManager['ensureParsed']>;
+    iterations: number;
+  }> {
+    let state = documents.ensureParsed(uri);
+    let iterations = 0;
+    for (;;) {
+      iterations++;
+      const text = state?.document.getText();
+      const parsed = state?.parsed;
+      await this.waitIdle(getWorkspaceReady);
+      const latest = documents.ensureParsed(uri);
+      if (!state && !latest) {
+        state = latest;
+        break;
+      }
+      if (state && latest && latest.document.getText() === text && latest.parsed === parsed) {
+        state = latest;
+        break;
+      }
+      state = latest;
+    }
+    return { state, iterations };
+  }
+}

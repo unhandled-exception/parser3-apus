@@ -7,6 +7,8 @@ import { offsetToPosition, parse } from '@parser3-apus/parser';
 import { pathToFileURL } from 'url';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
+  DocumentManager,
+  PendingDocumentWork,
   ProjectIndex,
   WorkspaceManager,
   collectDiagnostics,
@@ -1879,5 +1881,140 @@ describe('workspace folder lifecycle hot path', () => {
     expect(workspace.getProjects()).toEqual([projectA]);
     expect(projectA.getStats().metadataRebuilds).toBe(rebuildsA);
     expect(projectA.getStats().fullInitializations).toBe(initializationsA);
+  });
+});
+
+describe('lintFile after didChange hot path', () => {
+  it('updates the open document once and lints fresh text without metadata rebuilds', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(path.join(dir, 'src', 'models'), { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    for (let i = 0; i < 40; i++) {
+      fs.writeFileSync(
+        path.join(dir, 'src', `file${i}.p`),
+        `@CLASS\nCase${i}\n@run[]\n  $result[ok]\n`,
+      );
+    }
+    const fieldLines = Array.from(
+      { length: 2100 },
+      (_, i) => `    $.field${i}[$.label[Field ${i}]]`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'models', 'orm.p'),
+      [
+        '@CLASS',
+        'BaseModel',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  ^self.addFields[',
+        ...fieldLines,
+        '  ]',
+        '',
+      ].join('\n'),
+    );
+    const targetPath = path.join(dir, 'src', 'models', 'target.p');
+    const cleanText = [
+      '@USE',
+      'orm.p',
+      '@CLASS',
+      'TargetModel',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(targetPath, cleanText);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    expect(project.getOrmFieldDeclarations().length).toBe(2100);
+    const uri = pathToFileURL(targetPath).href;
+    const documentWork = new PendingDocumentWork();
+    const updates: Promise<void>[] = [];
+    const documents = new DocumentManager((docUri, text, parsed) => {
+      const update = workspace.updateOpenDocumentAsync(
+        docUri,
+        text,
+        parsed,
+        () => false,
+        false,
+      );
+      updates.push(update);
+      documentWork.track(update);
+    }, 40);
+    try {
+      const rebuildsBefore = project.getStats().metadataRebuilds;
+      documents.open(uri, cleanText, 1);
+      const changedText = cleanText.replace(
+        '$result[ok]',
+        '$result["unterminated',
+      );
+      documents.change(uri, [{ text: changedText }], 2);
+      const ensureParsed = vi.spyOn(documents, 'ensureParsed');
+      const stableReady = Promise.resolve();
+      const settled = await documentWork.settleLatest(
+        documents,
+        uri,
+        () => stableReady,
+      );
+      const state = settled.state!;
+      expect(state.document.getText()).toBe(changedText);
+      expect(settled.iterations).toBe(1);
+      expect(ensureParsed).toHaveBeenCalledTimes(2);
+      expect(updates).toHaveLength(1);
+      expect(project.getStats().metadataRebuilds).toBe(rebuildsBefore);
+      await Promise.all(updates);
+      expect(project.getStats().metadataRebuilds).toBe(rebuildsBefore);
+      const indexed = workspace.findFileByUri(uri)!;
+      expect(indexed.text).toBe(changedText);
+      const diagnostics = collectDiagnostics({
+        file: indexed,
+        project,
+        rules: DEFAULT_DIAGNOSTIC_RULES,
+      });
+      expect(
+        diagnostics.some((diagnostic) => diagnostic.code === 'unterminated-group'),
+      ).toBe(true);
+      const second = await documentWork.settleLatest(
+        documents,
+        uri,
+        () => stableReady,
+      );
+      expect(second.iterations).toBe(1);
+      expect(second.state!.parsed).toBe(state.parsed);
+      expect(ensureParsed).toHaveBeenCalledTimes(4);
+      expect(updates).toHaveLength(1);
+      expect(documentWork.stats.waitCalls).toBe(2);
+      expect(documentWork.stats.waitIterations).toBe(2);
+      ensureParsed.mockRestore();
+    } finally {
+      documents.dispose();
+    }
+  });
+
+  it('drains document work added while waiting', async () => {
+    const work = new PendingDocumentWork();
+    const stableReady = Promise.resolve();
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
+    const first = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const second = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    work.track(first);
+    const waiting = work.waitIdle(() => stableReady);
+    work.track(second);
+    releaseFirst();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    releaseSecond();
+    await waiting;
+    expect(work.stats).toEqual({ waitCalls: 1, waitIterations: 2 });
   });
 });
