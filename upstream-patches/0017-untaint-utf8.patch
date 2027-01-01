@@ -1,0 +1,228 @@
+From a25a3a0d10c7ce640bbc234a5a66262d209c78a9 Mon Sep 17 00:00:00 2001
+From: Oleg Volchkov <oleg@volchkov.net>
+Date: Fri, 1 Jan 2027 22:32:44 +0300
+Subject: [PATCH] untaint: replace invalid UTF-8 with U+FFFD in JS and JSON
+
+cstr_to_string_body_block() passed raw bytes through JS and UTF-8 JSON
+untaint without checking UTF-8 validity: byte 0xFF became '\' + 0xFF
+in JS and raw invalid bytes reached JSON output, producing invalid
+UTF-8. Validate UTF-8 in L_JS/L_JSON when source and client charsets are
+UTF-8 (JSON uses the existing UTF-8-client branch), replace each
+ill-formed sequence with U+FFFD, and keep valid UTF-8, U+2028/U+2029
+escaping, HTML/XML and the non-UTF-8 client JSON path unchanged.
+
+Update upstream expected results 339 and 343, whose json:string output
+now replaces invalid CP1251 bytes in the UTF-8 JSON stream with U+FFFD.
+---
+ src/main/untaint.C          | 94 ++++++++++++++++++++++++++++++++++++-
+ tests/results/339.processed | 10 ++--
+ tests/results/343.processed |  6 +--
+ 3 files changed, 100 insertions(+), 10 deletions(-)
+
+diff --git a/src/main/untaint.C b/src/main/untaint.C
+index 759ba09..48a63b1 100644
+--- a/src/main/untaint.C
++++ b/src/main/untaint.C
+@@ -286,6 +286,61 @@ inline void pa_CORD_pos_advance(CORD_pos pos, size_t n) {
+ 	}
+ }
+ 
++struct Utf8_sequence {
++	size_t length;
++	bool valid;
++};
++
++static bool utf8_continuation_byte(unsigned char c) {
++	return (c & 0xC0)==0x80;
++}
++
++static Utf8_sequence utf8_next_sequence(const String::Body* body, size_t index, size_t available) {
++	unsigned char first=(unsigned char)body->fetch(index);
++	if(first<0x80)
++		return {1, true};
++	if(first>=0xC2 && first<=0xDF) {
++		if(available<2)
++			return {1, false};
++		return utf8_continuation_byte((unsigned char)body->fetch(index+1))
++			? Utf8_sequence{2, true}
++			: Utf8_sequence{1, false};
++	}
++	if(first>=0xE0 && first<=0xEF) {
++		if(available<2)
++			return {1, false};
++		unsigned char second=(unsigned char)body->fetch(index+1);
++		unsigned char min_second=first==0xE0?0xA0:0x80;
++		unsigned char max_second=first==0xED?0x9F:0xBF;
++		if(second<min_second || second>max_second)
++			return {1, false};
++		if(available<3)
++			return {2, false};
++		return utf8_continuation_byte((unsigned char)body->fetch(index+2))
++			? Utf8_sequence{3, true}
++			: Utf8_sequence{2, false};
++	}
++	if(first>=0xF0 && first<=0xF4) {
++		if(available<2)
++			return {1, false};
++		unsigned char second=(unsigned char)body->fetch(index+1);
++		unsigned char min_second=first==0xF0?0x90:0x80;
++		unsigned char max_second=first==0xF4?0x8F:0xBF;
++		if(second<min_second || second>max_second)
++			return {1, false};
++		if(available<3)
++			return {2, false};
++		if(!utf8_continuation_byte((unsigned char)body->fetch(index+2)))
++			return {2, false};
++		if(available<4)
++			return {3, false};
++		return utf8_continuation_byte((unsigned char)body->fetch(index+3))
++			? Utf8_sequence{4, true}
++			: Utf8_sequence{3, false};
++	}
++	return {1, false};
++}
++
+ #ifndef DOXYGEN
+ struct Cstr_to_string_body_block_info {
+ 	// input
+@@ -305,6 +360,38 @@ struct Cstr_to_string_body_block_info {
+ };
+ #endif
+ 
++#define escape_fragment_utf8(action) \
++	for(; fragment_length; ) { \
++		char c=CORD_pos_fetch(info->pos); \
++		unsigned char first=(unsigned char)c; \
++		fragment_length--; \
++		if(validate_utf8 && first>=0x80){ \
++			size_t index=CORD_pos_to_index(info->pos); \
++			Utf8_sequence seq=utf8_next_sequence(info->body, index, fragment_length+1); \
++			if(seq.valid && first==0xE2 && seq.length==3 \
++				&& (unsigned char)info->body->fetch(index+1)==0x80){ \
++				unsigned char c2=(unsigned char)info->body->fetch(index+2); \
++				if(c2>=0xA8 && c2<=0xAF){ \
++					to_string("\\u20"); \
++					to_hex(c2-0x80); \
++					pa_CORD_pos_advance(info->pos, 3); \
++					fragment_length-=2; \
++					continue; \
++				} \
++			} \
++			if(seq.valid) \
++				ec_append(info->result, optimize, whitespace, info->pos, seq.length); \
++			else { \
++				to_string("\xEF\xBF\xBD"); \
++				pa_CORD_pos_advance(info->pos, seq.length); \
++			} \
++			fragment_length-=seq.length-1; \
++			continue; \
++		} \
++		action \
++		CORD_next(info->pos); \
++	}
++
+ // @todo: replace info->body->mid with something that uses info->pos
+ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, Cstr_to_string_body_block_info* info) {
+ 	bool& whitespace=info->whitespace;
+@@ -314,6 +401,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 	bool optimize=(to_lang & String::L_OPTIMIZE_BIT)!=0;
+ 	if(!optimize)
+ 		whitespace=false;
++	bool validate_utf8=false;
+ 		
+ 	switch(to_lang & ~String::L_OPTIMIZE_BIT) {
+ 	case String::L_CLEAN:
+@@ -390,7 +478,8 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 		break;
+ 	case String::L_JS:
+ 		// quotes, < > & as \xXX: safe both inside <script> and in a quoted html attribute
+-		escape_fragment(switch(c) {
++		validate_utf8=info->charsets && info->charsets->source().isUTF8() && info->charsets->client().isUTF8();
++		escape_fragment_utf8(switch(c) {
+ 			case '\n': to_string("\\n");  break;
+ 			case '"': to_string("\\x22");  break;
+ 			case '\'': to_string("\\x27");  break;
+@@ -459,9 +548,10 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 		// tainted, untaint language: json <http://json.org/>
+ 		// escape '"' '\' '/' '\n' '\t' '\r' '\b' '\f' chars and escape chars as \uXXXX if output charset != UTF-8
+ 		{
++			validate_utf8=info->charsets && info->charsets->source().isUTF8() && info->charsets->client().isUTF8();
+ 			if(info->charsets==NULL || info->charsets->client().isUTF8()){
+ 				// escaping to \uXXXX is not needed
+-				escape_fragment(switch((unsigned char)c) {
++				escape_fragment_utf8(switch((unsigned char)c) {
+ 					case '\n': to_string("\\n");  break;
+ 					case '"' : to_string("\\\""); break;
+ 					case '\\': to_string("\\\\"); break;
+diff --git a/tests/results/339.processed b/tests/results/339.processed
+index 086eaf2..54c1646 100644
+--- a/tests/results/339.processed
++++ b/tests/results/339.processed
+@@ -1,5 +1,5 @@
+ Content-Type: text/html
+-Content-Length: 2944
++Content-Length: 2976
+ 
+ file : {
+ 	"class":"file",
+@@ -72,12 +72,12 @@ file : {
+ 			{"value":"text\/plain; charset=WINDOWS-1251"}
+ 		],
+ 		"TEST":[
+-			{"value":"тест"},
++			{"value":"пїЅпїЅпїЅпїЅ"},
+ 			{"value":"test"},
+ 			{"value":"TEST"}
+ 		],
+ 		"SET-COOKIE":[
+-			{"value":"test=тест; Expires=Thu, 31-Dec-2037 23:59:59 GMT; Domain=.parser.ru; Path=\/"},
++			{"value":"test=пїЅпїЅпїЅпїЅ; Expires=Thu, 31-Dec-2037 23:59:59 GMT; Domain=.parser.ru; Path=\/"},
+ 			{"value":"TEST=test; Path=\/"}
+ 		]
+ 	},
+@@ -85,10 +85,10 @@ file : {
+ 	"TEST":"TEST",
+ 	"SET-COOKIE":"TEST=test; Path=\/",
+ 	"cookies":[
+-		{"name":"test","value":"тест","expires":"Thu, 31-Dec-2037 23:59:59 GMT","max-age":"","domain":".parser.ru","path":"\/","httponly":"","secure":""},
++		{"name":"test","value":"пїЅпїЅпїЅпїЅ","expires":"Thu, 31-Dec-2037 23:59:59 GMT","max-age":"","domain":".parser.ru","path":"\/","httponly":"","secure":""},
+ 		{"name":"TEST","value":"test","expires":"","max-age":"","domain":"","path":"\/","httponly":"","secure":""}
+ 	],
+ 	"status":200,
+-	"text":"Incoming test header: СЂСѓСЃСЃРєРёР№\nRussian body test: тест\nPOST: РёРјСЏ=СЂСѓСЃСЃРєРёР№\n"
++	"text":"Incoming test header: СЂСѓСЃСЃРєРёР№\nRussian body test: пїЅпїЅпїЅпїЅ\nPOST: РёРјСЏ=СЂСѓСЃСЃРєРёР№\n"
+ }
+ binary keeps the charset of the server: text/plain, WINDOWS-1251
+\ No newline at end of file
+diff --git a/tests/results/343.processed b/tests/results/343.processed
+index 99141cd..c17f400 100644
+--- a/tests/results/343.processed
++++ b/tests/results/343.processed
+@@ -1,5 +1,5 @@
+ Content-Type: text/html
+-Content-Length: 1378
++Content-Length: 1394
+ 
+ f1 : {
+ "class":"file",
+@@ -23,7 +23,7 @@ f2 binary : {
+ "size":4,
+ "mode":"binary",
+ "content-type":"text\/plain; charset=WINDOWS-1251",
+-"text":"тест"
++"text":"пїЅпїЅпїЅпїЅ"
+ }
+ f text from text, no transcode : {
+ "class":"file",
+@@ -39,7 +39,7 @@ binary from binary, no transcode : {
+ "size":4,
+ "mode":"binary",
+ "content-type":"text\/plain; charset=WINDOWS-1251",
+-"text":"тест"
++"text":"пїЅпїЅпїЅпїЅ"
+ }
+ f text from text with transcode : {
+ "class":"file",
+-- 
+2.98.0
+

@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2944
+Content-Length: 2976
 
 file : {
 	"class":"file",
@@ -72,12 +72,12 @@ file : {
 			{"value":"text\/plain; charset=WINDOWS-1251"}
 		],
 		"TEST":[
-			{"value":"����"},
+			{"value":"����"},
 			{"value":"test"},
 			{"value":"TEST"}
 		],
 		"SET-COOKIE":[
-			{"value":"test=����; Expires=Thu, 31-Dec-2037 23:59:59 GMT; Domain=.parser.ru; Path=\/"},
+			{"value":"test=����; Expires=Thu, 31-Dec-2037 23:59:59 GMT; Domain=.parser.ru; Path=\/"},
 			{"value":"TEST=test; Path=\/"}
 		]
 	},
@@ -85,10 +85,10 @@ file : {
 	"TEST":"TEST",
 	"SET-COOKIE":"TEST=test; Path=\/",
 	"cookies":[
-		{"name":"test","value":"����","expires":"Thu, 31-Dec-2037 23:59:59 GMT","max-age":"","domain":".parser.ru","path":"\/","httponly":"","secure":""},
+		{"name":"test","value":"����","expires":"Thu, 31-Dec-2037 23:59:59 GMT","max-age":"","domain":".parser.ru","path":"\/","httponly":"","secure":""},
 		{"name":"TEST","value":"test","expires":"","max-age":"","domain":"","path":"\/","httponly":"","secure":""}
 	],
 	"status":200,
-	"text":"Incoming test header: русский\nRussian body test: ����\nPOST: имя=русский\n"
+	"text":"Incoming test header: русский\nRussian body test: ����\nPOST: имя=русский\n"
 }
 binary keeps the charset of the server: text/plain, WINDOWS-1251

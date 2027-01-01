@@ -301,8 +301,44 @@ static void test_taint_and_languages() {
 
 }
 
-// Структурная проверка JSON-экранирования; валидность UTF-8 входных байтов
-// и поведение 0xFF отслеживаются в #824.
+static bool valid_utf8(const std::string& s) {
+	const unsigned char* p=(const unsigned char*)s.data();
+	size_t n=s.size();
+	for(size_t i=0; i<n; ) {
+		unsigned char c=p[i];
+		size_t length;
+		if(c<0x80)
+			length=1;
+		else if(c>=0xC2 && c<=0xDF) {
+			if(i+1>=n || (p[i+1]&0xC0)!=0x80)
+				return false;
+			length=2;
+		} else if(c>=0xE0 && c<=0xEF) {
+			if(i+2>=n)
+				return false;
+			unsigned char b1=p[i+1], b2=p[i+2];
+			if(b1<0x80 || b1>0xBF || b2<0x80 || b2>0xBF)
+				return false;
+			if((c==0xE0 && b1<0xA0) || (c==0xED && b1>0x9F))
+				return false;
+			length=3;
+		} else if(c>=0xF0 && c<=0xF4) {
+			if(i+3>=n)
+				return false;
+			unsigned char b1=p[i+1], b2=p[i+2], b3=p[i+3];
+			if(b1<0x80 || b1>0xBF || b2<0x80 || b2>0xBF || b3<0x80 || b3>0xBF)
+				return false;
+			if((c==0xF0 && b1<0x90) || (c==0xF4 && b1>0x8F))
+				return false;
+			length=4;
+		} else
+			return false;
+		i+=length;
+	}
+	return true;
+}
+
+// Структурная проверка JSON-экранирования; строгий UTF-8 проверяется oracle.
 static bool valid_json_string(const std::string& s) {
 	for(size_t i=0; i<s.size(); i++) {
 		unsigned char c=(unsigned char)s[i];
@@ -344,9 +380,7 @@ static bool valid_html_escaped(const std::string& s) {
 	return true;
 }
 
-// Байт 0xFF untaint.L_JS выдаёт как '\' + 0xFF (untaint.C case '\xFF'):
-// оракул проверяет структурные escape-последовательности и принимает это
-// текущее поведение #824 до отдельного исправления.
+// Структурная проверка JS-экранирования; строгий UTF-8 проверяется oracle.
 static bool js_safe(const std::string& s) {
 	for(size_t i=0; i<s.size(); i++) {
 		unsigned char c=static_cast<unsigned char>(s[i]);
@@ -375,8 +409,6 @@ static bool js_safe(const std::string& s) {
 			i+=4;
 			continue;
 		}
-		if(static_cast<unsigned char>(e)==0xFF)
-			continue;
 		return false;
 	}
 	return true;
@@ -458,15 +490,15 @@ static bool uri_safe(const std::string& s) {
 
 static bool valid_percent_output(const std::string& s, bool allow_question_mark=false);
 
-static bool language_oracle_ok(String::Language lang, const std::string& input, const std::string& out) {
+static bool language_oracle_ok(String::Language lang, const std::string& input, const std::string& out, bool require_utf8=true) {
 	switch(static_cast<String::Language>(lang & ~String::L_OPTIMIZE_BIT)) {
 	case String::L_HTML:
 	case String::L_XML:
 		return valid_html_escaped(out);
 	case String::L_JSON:
-		return valid_json_string(out);
+		return (!require_utf8 || valid_utf8(out)) && valid_json_string(out);
 	case String::L_JS:
-		return js_safe(out);
+		return (!require_utf8 || valid_utf8(out)) && js_safe(out);
 	case String::L_URI:
 		return uri_safe(out);
 	case String::L_REGEX:
@@ -1693,16 +1725,14 @@ static void test_security_oracle_extended() {
 		}
 	}
 
-	// #824: untaint не валидирует UTF-8: JS превращает 0xFF в '\' + 0xFF,
-	// JSON оставляет 0xFF сырым; стенд явно фиксирует это текущее поведение.
-	std::string ff_input("AXB");
-	ff_input[1]=(char)0xFF;
-	std::string ff_js("A\\");
-	ff_js.push_back((char)0xFF);
-	ff_js.push_back('B');
-	CHECK_EQ(untainted(ff_input, String::L_JS, &cs), ff_js);
-	CHECK_EQ(untainted(ff_input, String::L_JSON, &cs), ff_input);
-
+	// Невалидный UTF-8 в JS/JSON при UTF-8 source/client заменяется на U+FFFD;
+	// HTML/XML и путь с не-UTF-8 client charset не меняются.
+	std::string ff_input("A\xFF" "B", 3);
+	std::string ff_replaced("A\xEF\xBF\xBD" "B", 5);
+	CHECK_EQ(untainted(ff_input, String::L_JS, &cs), ff_replaced);
+	CHECK_EQ(untainted(ff_input, String::L_JSON, &cs), ff_replaced);
+	CHECK_EQ(untainted(ff_input, String::L_HTML, &cs), ff_input);
+	CHECK_EQ(untainted(ff_input, String::L_XML, &cs), ff_input);
 	// Полный malformed UTF-8 проходит через untaint L_HTTP_COOKIE и L_JSON с не-UTF-8 client.
 	const std::string malformed_three("\xEF\xFF\xFF", 3);
 	String malformed_source=make_cord_string(malformed_three, String::L_TAINTED);
@@ -1853,7 +1883,8 @@ static void test_security_oracle_extended() {
 				SQL_Connection* connection=lang==String::L_SQL ? &sql.connection : 0;
 				String source=make_cord_string(inputs[si], String::L_TAINTED);
 				std::string out=bytes(source.cstr_to_string_body_untaint(lang, connection, &pair));
-				CHECK(language_oracle_ok(lang, inputs[si], out));
+				bool require_utf8=charsets[si]->isUTF8() && charsets[ci]->isUTF8();
+				CHECK(language_oracle_ok(lang, inputs[si], out, require_utf8));
 			}
 		}
 	}

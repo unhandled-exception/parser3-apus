@@ -1,7 +1,7 @@
 Set-Cookie: cp=%u041F%u0440%u0438%u0432%u0435%u0442%20%3Ctag%3E; path=/
 Set-Cookie: gold=%u041F%u0440%u0438%u0432%u0435%u0442%20%3Ctag%3E%26%22%27%0A; path=/
 Content-Type: text/html
-Content-Length: 12033
+Content-Length: 12034
 
 html: [Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b\;@()[]{}:#`	
 ]
@@ -32,7 +32,7 @@ js-escape: [%u041F%u0440%u0438%u0432%u0435%u0442%2C%20%u043C%u0438%u0440%21%20%3
 u2028: [\u2028]
 u2029: [\u2029]
 u20-bad: [‰]
-u20-short: [�]
+u20-short: [�]
 <hr />
 optimized-html: [a b	c
 d ]

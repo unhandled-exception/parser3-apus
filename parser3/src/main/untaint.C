@@ -290,6 +290,61 @@ inline void pa_CORD_pos_advance(CORD_pos pos, size_t n) {
 	}
 }
 
+struct Utf8_sequence {
+	size_t length;
+	bool valid;
+};
+
+static bool utf8_continuation_byte(unsigned char c) {
+	return (c & 0xC0)==0x80;
+}
+
+static Utf8_sequence utf8_next_sequence(const String::Body* body, size_t index, size_t available) {
+	unsigned char first=(unsigned char)body->fetch(index);
+	if(first<0x80)
+		return {1, true};
+	if(first>=0xC2 && first<=0xDF) {
+		if(available<2)
+			return {1, false};
+		return utf8_continuation_byte((unsigned char)body->fetch(index+1))
+			? Utf8_sequence{2, true}
+			: Utf8_sequence{1, false};
+	}
+	if(first>=0xE0 && first<=0xEF) {
+		if(available<2)
+			return {1, false};
+		unsigned char second=(unsigned char)body->fetch(index+1);
+		unsigned char min_second=first==0xE0?0xA0:0x80;
+		unsigned char max_second=first==0xED?0x9F:0xBF;
+		if(second<min_second || second>max_second)
+			return {1, false};
+		if(available<3)
+			return {2, false};
+		return utf8_continuation_byte((unsigned char)body->fetch(index+2))
+			? Utf8_sequence{3, true}
+			: Utf8_sequence{2, false};
+	}
+	if(first>=0xF0 && first<=0xF4) {
+		if(available<2)
+			return {1, false};
+		unsigned char second=(unsigned char)body->fetch(index+1);
+		unsigned char min_second=first==0xF0?0x90:0x80;
+		unsigned char max_second=first==0xF4?0x8F:0xBF;
+		if(second<min_second || second>max_second)
+			return {1, false};
+		if(available<3)
+			return {2, false};
+		if(!utf8_continuation_byte((unsigned char)body->fetch(index+2)))
+			return {2, false};
+		if(available<4)
+			return {3, false};
+		return utf8_continuation_byte((unsigned char)body->fetch(index+3))
+			? Utf8_sequence{4, true}
+			: Utf8_sequence{3, false};
+	}
+	return {1, false};
+}
+
 #ifndef DOXYGEN
 struct Cstr_to_string_body_block_info {
 	// input
@@ -309,6 +364,38 @@ struct Cstr_to_string_body_block_info {
 };
 #endif
 
+#define escape_fragment_utf8(action) \
+	for(; fragment_length; ) { \
+		char c=CORD_pos_fetch(info->pos); \
+		unsigned char first=(unsigned char)c; \
+		fragment_length--; \
+		if(validate_utf8 && first>=0x80){ \
+			size_t index=CORD_pos_to_index(info->pos); \
+			Utf8_sequence seq=utf8_next_sequence(info->body, index, fragment_length+1); \
+			if(seq.valid && first==0xE2 && seq.length==3 \
+				&& (unsigned char)info->body->fetch(index+1)==0x80){ \
+				unsigned char c2=(unsigned char)info->body->fetch(index+2); \
+				if(c2>=0xA8 && c2<=0xAF){ \
+					to_string("\\u20"); \
+					to_hex(c2-0x80); \
+					pa_CORD_pos_advance(info->pos, 3); \
+					fragment_length-=2; \
+					continue; \
+				} \
+			} \
+			if(seq.valid) \
+				ec_append(info->result, optimize, whitespace, info->pos, seq.length); \
+			else { \
+				to_string("\xEF\xBF\xBD"); \
+				pa_CORD_pos_advance(info->pos, seq.length); \
+			} \
+			fragment_length-=seq.length-1; \
+			continue; \
+		} \
+		action \
+		CORD_next(info->pos); \
+	}
+
 // @todo: replace info->body->mid with something that uses info->pos
 int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, Cstr_to_string_body_block_info* info) {
 	bool& whitespace=info->whitespace;
@@ -318,6 +405,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 	bool optimize=(to_lang & String::L_OPTIMIZE_BIT)!=0;
 	if(!optimize)
 		whitespace=false;
+	bool validate_utf8=false;
 		
 	switch(to_lang & ~String::L_OPTIMIZE_BIT) {
 	case String::L_CLEAN:
@@ -409,7 +497,8 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 		break;
 	case String::L_JS:
 		// quotes, < > & as \xXX: safe both inside <script> and in a quoted html attribute
-		escape_fragment(switch(c) {
+		validate_utf8=info->charsets && info->charsets->source().isUTF8() && info->charsets->client().isUTF8();
+		escape_fragment_utf8(switch(c) {
 			case '\n': to_string("\\n");  break;
 			case '"': to_string("\\x22");  break;
 			case '\'': to_string("\\x27");  break;
@@ -483,9 +572,10 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 		// tainted, untaint language: json <http://json.org/>
 		// escape '"' '\' '/' '\n' '\t' '\r' '\b' '\f' chars and escape chars as \uXXXX if output charset != UTF-8
 		{
+			validate_utf8=info->charsets && info->charsets->source().isUTF8() && info->charsets->client().isUTF8();
 			if(info->charsets==NULL || info->charsets->client().isUTF8()){
 				// escaping to \uXXXX is not needed
-				escape_fragment(switch((unsigned char)c) {
+				escape_fragment_utf8(switch((unsigned char)c) {
 					case '\n': to_string("\\n");  break;
 					case '"' : to_string("\\\""); break;
 					case '\\': to_string("\\\\"); break;
