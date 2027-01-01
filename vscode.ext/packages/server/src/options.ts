@@ -467,6 +467,33 @@ function literalKeysWithComments(
   ).map((entry) => entry.key);
 }
 
+function startsWithHashLiteral(
+  file: IndexedFile,
+  text: string,
+  start: number,
+): boolean {
+  const commentRanges = commentRangesIn(file, { start, end: start + text.length });
+  let commentIndex = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    if (ch === 32 || ch === 9 || ch === 10 || ch === 13) continue;
+    const absolute = start + i;
+    while (
+      commentIndex < commentRanges.length &&
+      commentRanges[commentIndex]!.end <= absolute
+    ) {
+      commentIndex++;
+    }
+    const comment = commentRanges[commentIndex];
+    if (comment && absolute >= comment.start && absolute < comment.end) {
+      i = Math.min(text.length, comment.end - start) - 1;
+      continue;
+    }
+    return text[i] === '$' && text[i + 1] === '.';
+  }
+  return false;
+}
+
 function trimmedArgInfo(
   file: IndexedFile,
   range: Range,
@@ -497,31 +524,27 @@ export function parameterOptionEntries(
     commentRangesIn(file, range),
   );
   const entries = parameter.optionEntries ?? [];
-  const signature = (keys: Array<{ key: string; start: number; end: number }>): string =>
-    keys
-      .map((entry) => `${entry.key}@${entry.start}-${entry.end}`)
-      .sort()
-      .join('|');
-  const expectedSignature = signature(
-    expected.map((entry) => ({
-      key: entry.key,
-      start: entry.range.start,
-      end: entry.range.end,
-    })),
-  );
-  const entrySignature = signature(
-    entries.map((entry) => ({
-      key: entry.key,
-      start: entry.keyRange.start,
-      end: entry.keyRange.end,
-    })),
-  );
-  if (expected.length > 0 && expectedSignature === entrySignature) return entries;
+  const entriesCoverExpected =
+    entries.length > 0 &&
+    expected.every((literal) =>
+      entries.some(
+        (entry) =>
+          entry.key === literal.key &&
+          entry.keyRange.start === literal.range.start &&
+          entry.keyRange.end === literal.range.end,
+      ),
+    );
+  if (entriesCoverExpected) return entries;
   if (expected.length === 0 && entries.length === 0) return [];
-  return expected.map((entry) => ({
-    key: entry.key,
-    keyRange: entry.range,
-  }));
+  return expected.map((entry) => {
+    const matched = entries.find(
+      (candidate) =>
+        candidate.key === entry.key &&
+        candidate.keyRange.start === entry.range.start &&
+        candidate.keyRange.end === entry.range.end,
+    );
+    return matched ?? { key: entry.key, keyRange: entry.range };
+  });
 }
 
 function writeRhsInfo(
@@ -858,8 +881,6 @@ function analyzeMethodBody(
         names.has(targetName) && write.propertyChain.length === 0;
       const rhsInfo = writeRhsInfo(file, write);
       const rhs = rhsInfo.text;
-      const rhsTrimStart =
-        rhsInfo.start + (rhs.length - rhs.trimStart().length);
       if (write.propertyChain.length > 0) {
         if (names.has(targetName)) {
           const key = write.propertyChain[0]!;
@@ -946,9 +967,9 @@ function analyzeMethodBody(
         }
         continue;
       }
-      if (rhsTrim.startsWith('$.')) {
+      if (startsWithHashLiteral(file, rhs, rhsInfo.start)) {
         if (targetIsTracked) {
-          for (const keyName of literalKeysWithComments(file, rhsTrim, rhsTrimStart)) {
+          for (const keyName of literalKeysWithComments(file, rhs, rhsInfo.start)) {
             addLiteralKey(keyName);
           }
         }
@@ -1464,8 +1485,6 @@ function computeLocalHashKeys(
       const beforeOpen = state.open;
       const beforeTouched = state.touched;
       const rhsInfo = writeRhsInfo(file, write);
-      const rhsStart =
-        rhsInfo.start + (rhsInfo.text.length - rhsInfo.text.trimStart().length);
       const rhs = rhsInfo.text.trim();
       const copyFrom = (sourceName: string): boolean => {
         const sourceLocal = localNames.has(sourceName) ? states.get(sourceName) : undefined;
@@ -1531,8 +1550,8 @@ function computeLocalHashKeys(
               state.open = true;
             }
           }
-        } else if (rhs.startsWith('$.')) {
-          addKeysFromLiteral(state, rhs, rhsStart);
+        } else if (startsWithHashLiteral(file, rhsInfo.text, rhsInfo.start)) {
+          addKeysFromLiteral(state, rhsInfo.text, rhsInfo.start);
         } else {
           state.open = true;
           state.touched = true;

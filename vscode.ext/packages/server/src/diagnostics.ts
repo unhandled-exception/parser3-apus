@@ -1824,6 +1824,30 @@ function optionKeyDiagnostics(
     byVariable.set(variableName, accepted);
     return accepted;
   };
+  const openRecipientOffsetCache = new Map<MethodDeclaration, Map<string, number>>();
+  const hasPriorOpenRecipient = (
+    method: MethodDeclaration,
+    variableName: string,
+    callStart: number,
+  ): boolean => {
+    let byVariable = openRecipientOffsetCache.get(method);
+    if (!byVariable) {
+      byVariable = new Map();
+      openRecipientOffsetCache.set(method, byVariable);
+    }
+    let firstOpen = byVariable.get(variableName);
+    if (firstOpen === undefined) {
+      firstOpen = Number.POSITIVE_INFINITY;
+      for (const prior of variableCallsFor(method).get(variableName) ?? []) {
+        const priorModel = callOptionModel(prior.call, prior.argIndex);
+        if (isOpenOptionModel(priorModel)) {
+          firstOpen = Math.min(firstOpen, prior.call.range.start);
+        }
+      }
+      byVariable.set(variableName, firstOpen);
+    }
+    return firstOpen < callStart;
+  };
   for (const call of parsed.symbols.calls) {
     if (!call.methodName) continue;
     const argumentRanges = callParameterRanges(call);
@@ -1888,14 +1912,7 @@ function optionKeyDiagnostics(
         source = localKeysAt(method, call.range.start).get(variableName);
       }
       if (!source || source.open) continue;
-      const openedByPriorCall = (variableCallsFor(method).get(variableName) ?? []).some(
-        (prior) => {
-          if (prior.call.range.start >= call.range.start) return false;
-          const priorModel = callOptionModel(prior.call, prior.argIndex);
-          return isOpenOptionModel(priorModel);
-        },
-      );
-      if (openedByPriorCall) continue;
+      if (hasPriorOpenRecipient(method, variableName, call.range.start)) continue;
       const candidates = [...source.literalKeys]
         .filter((key) => !source.consumedKeys.has(key) && !allowedSet.has(key))
         .sort();

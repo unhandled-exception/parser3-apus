@@ -1100,6 +1100,7 @@ describe('option-key comments and local hash ordering', () => {
         '# $.commentSpace(3)',
         '  ]',
         '  ^Target:method[$lSpace]',
+        '  ^Target:method[$.limit(1) $.ключ(2)]',
         '  $result[ok]',
         '',
       ].join('\n'),
@@ -1108,7 +1109,7 @@ describe('option-key comments and local hash ordering', () => {
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     const diagnostics = diagnose(ws, caller);
-    expect(diagnostics).toHaveLength(6);
+    expect(diagnostics).toHaveLength(8);
     const messages = diagnostics.map((item) => item.message);
     expect(messages).toEqual(
       expect.arrayContaining([
@@ -1117,6 +1118,8 @@ describe('option-key comments and local hash ordering', () => {
         expect.stringContaining('«aOptions.bogusCreate»'),
         expect.stringContaining('«aOptions.bogusUnion»'),
         expect.stringContaining('«aOptions.bogusSpace»'),
+        expect.stringContaining('«aOptions.ключ»'),
+        expect.stringContaining('«aOptions.inner»'),
       ]),
     );
     const limt = messages.find((message) => message.includes('«aOptions.limt»'));
