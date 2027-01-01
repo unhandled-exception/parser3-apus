@@ -17,6 +17,13 @@
   golden-тесты `apus-022`–`apus-024`, сборка в POSIX и MSVC, проверка
   `tools/lint-apus.sh`, ASan+UBSan и локальный `make -C unit check-tsan`
   (#766).
+- Дифференциальный harness `tools/diff-parser3.py` генерирует синтетический
+  корпус по фиксированному seed, прогоняет его через `base` и `current`,
+  сравнивает stdout/stderr/код возврата и taint-пробы, проверяет
+  security-oracle по контракту #766, поддерживает ASan/UBSan-режим,
+  ограничения времени и памяти и сохраняет минимальные репро при
+  расхождениях. Добавлены shell-тест `unit/sh/t-diff-parser3.sh` и
+  документация `docs/parser3-diff.md`; в CI harness не входит (#767).
 
 ### Исправлено
 
