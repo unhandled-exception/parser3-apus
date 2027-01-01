@@ -35,8 +35,8 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
 `untitled`-буферы, и очищает их при закрытии. Синтаксические ошибки разбора
 публикуются всегда с уровнем `error` и кодом ошибки парсера. Каждая диагностика
 содержит код правила в `code`, источник `parser3-apus` в `source`, диапазон
-проблемного токена и уровень важности. По умолчанию все двенадцать настраиваемых
-правил включены: одно правило на уровне `information`, остальные — `warning`; настройки передаются
+проблемного токена и уровень важности. По умолчанию все четырнадцать настраиваемых
+правил включены: два правила на уровне `information`, остальные — `warning`; настройки передаются
 в `initializationOptions` в виде
 `{ "diagnostics": { "rules": { "<rule>": "off" | "warning" | "information" }, "methodDocMarkerClassPrefixes": ["pf", "aql", "apus"] } }`
 и обновляются уведомлением `workspace/didChangeConfiguration` с той же формой

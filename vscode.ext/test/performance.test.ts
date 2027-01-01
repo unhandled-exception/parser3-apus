@@ -205,6 +205,8 @@ describe('hot path caches', () => {
     expect(local['undefined-local']).toBe('off');
     expect(local['commented-assignment']).toBe('off');
     expect(local['commented-code']).toBe('information');
+    expect(local['unreachable-code']).toBe('warning');
+    expect(local['unused-local']).toBe('information');
     expect(local['implicit-self-field']).toBe('off');
     expect(local['call-vs-construct']).toBe('off');
     expect(local['option-key']).toBe('warning');
@@ -1709,6 +1711,75 @@ describe('commented-code hot path', () => {
       getFiles.mockRestore();
       getFields.mockRestore();
       getOrm.mockRestore();
+    }
+  });
+});
+
+describe('dead-code hot path', () => {
+  it('checks representative unreachable code and unused locals without project scans', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    for (let i = 0; i < 30; i++) {
+      fs.writeFileSync(
+        path.join(dir, `file${i}.p`),
+        `@CLASS\nCase${i}\n@run[]\n  $result[ok]\n`,
+      );
+    }
+    const deadCodeLines = ['@CLASS', 'DeadCodeBench', '@OPTIONS', 'locals'];
+    for (let i = 0; i < 120; i++) {
+      deadCodeLines.push(
+        `@m${i}[]`,
+        `  $lUnused${i}[${i}]`,
+        `  ^rem{ $lRemoved${i}[1] }`,
+        '  $result[ok]',
+        '  ^return[$result]',
+        '  $result[after]',
+        '',
+      );
+    }
+    deadCodeLines.push('@big[]');
+    for (let i = 0; i < 300; i++) deadCodeLines.push(`  $lBig${i}[${i}]`);
+    for (let i = 0; i < 300; i++) deadCodeLines.push('  ^self.ping[]');
+    const targetPath = path.join(dir, 'dead_code_bench.p');
+    fs.writeFileSync(targetPath, [...deadCodeLines, ''].join('\n'));
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const file = project.getFile(targetPath)!;
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['unreachable-code'] = 'warning';
+    rules['unused-local'] = 'information';
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getFields = vi.spyOn(project, 'getKnownStorageFieldNames');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    const resolveCall = vi.spyOn(project, 'resolveCall');
+    const buildVariableIndex = vi.spyOn(variables, 'buildVariableIndex');
+    try {
+      const diagnostics = collectDiagnostics({ file, project, rules });
+      const unreachable = diagnostics.filter(
+        (diagnostic) => diagnostic.code === 'unreachable-code',
+      );
+      const unused = diagnostics.filter((diagnostic) => diagnostic.code === 'unused-local');
+      expect(unreachable).toHaveLength(120);
+      expect(unused).toHaveLength(420);
+      expect(unreachable.every((diagnostic) => diagnostic.severity === 2)).toBe(true);
+      expect(unused.every((diagnostic) => diagnostic.severity === 3)).toBe(true);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(resolveCall).not.toHaveBeenCalled();
+      expect(buildVariableIndex).not.toHaveBeenCalled();
+    } finally {
+      getFiles.mockRestore();
+      getFields.mockRestore();
+      getOrm.mockRestore();
+      resolveCall.mockRestore();
+      buildVariableIndex.mockRestore();
     }
   });
 });

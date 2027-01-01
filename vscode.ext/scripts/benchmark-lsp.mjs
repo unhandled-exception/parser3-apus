@@ -922,6 +922,55 @@ async function main() {
         `commented-code codeAction counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; actions=${actions.length}`,
       );
     }
+    const deadCodePath = path.join(fixture.roots[0], 'src/dead_code_bench.p');
+    const deadCodeLines = [
+      '@CLASS',
+      'DeadCodeBench',
+      '@OPTIONS',
+      'locals',
+    ];
+    for (let i = 0; i < 120; i++) {
+      deadCodeLines.push(
+        `@m${i}[]`,
+        `  $lUnused${i}[${i}]`,
+        `  ^rem{ $lRemoved${i}[1] }`,
+        '  $result[ok]',
+        '  ^return[$result]',
+        '  $result[after]',
+        '',
+      );
+    }
+    deadCodeLines.push('@big[]');
+    for (let i = 0; i < 300; i++) deadCodeLines.push(`  $lBig${i}[${i}]`);
+    for (let i = 0; i < 300; i++) deadCodeLines.push('  ^self.ping[]');
+    const deadCodeText = [...deadCodeLines, ''].join('\n');
+    const deadCodeFile = {
+      path: deadCodePath,
+      uri: pathToFileURL(deadCodePath).href,
+      text: deadCodeText,
+      parse: parse(deadCodeText, { file: deadCodePath }),
+      external: false,
+    };
+    const unreachableRules = benchmarkRuleSettings(
+      DEFAULT_DIAGNOSTIC_RULES,
+      BENCHMARK_RULE_SETS.unreachableCode,
+    );
+    const unreachableDiagnostics = await measure(
+      'collectDiagnostics(unreachable-code fixture)',
+      () => collectDiagnostics({ file: deadCodeFile, rules: unreachableRules }),
+      repeats,
+    );
+    console.log(`unreachable-code diagnostics: ${unreachableDiagnostics.length}`);
+    const unusedRules = benchmarkRuleSettings(
+      DEFAULT_DIAGNOSTIC_RULES,
+      BENCHMARK_RULE_SETS.unusedLocal,
+    );
+    const unusedDiagnostics = await measure(
+      'collectDiagnostics(unused-local fixture)',
+      () => collectDiagnostics({ file: deadCodeFile, rules: unusedRules }),
+      repeats,
+    );
+    console.log(`unused-local diagnostics: ${unusedDiagnostics.length}`);
     const optionKeyRules = benchmarkRuleSettings(
       DEFAULT_DIAGNOSTIC_RULES,
       BENCHMARK_RULE_SETS.optionKey,
