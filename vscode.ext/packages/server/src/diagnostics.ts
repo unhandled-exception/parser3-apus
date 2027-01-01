@@ -241,6 +241,8 @@ const CONTROL_FLOW_CALLS = new Set([
   'try',
 ]);
 
+const SWITCH_CASE_CALLS = new Set(['switch', 'case']);
+
 function untaintedHtmlMessage(callHead: string): string {
   return `Результат ${callHead} попадает в HTML без экранирования; оберните его в ^taint[…] или ^taint[html][…], если в данных может быть разметка`;
 }
@@ -1894,6 +1896,37 @@ function isJsonStringCall(call: CallSite): boolean {
   );
 }
 
+function isRoundConditionArgument(call: CallSite, range: Range): boolean {
+  return (
+    CONTROL_FLOW_CALLS.has(call.methodName) &&
+    isInsideCallArgument(call, range, 'round')
+  );
+}
+
+function isSwitchCaseSquareArgument(call: CallSite, range: Range): boolean {
+  return (
+    call.receiverKind === 'main' &&
+    call.callSyntax === 'main' &&
+    SWITCH_CASE_CALLS.has(call.methodName) &&
+    isInsideCallArgument(call, range, 'square')
+  );
+}
+
+// Для round-условий сохраняется прежняя семантика ближайшего вызова,
+// а square-условия main-вызовов switch/case ищутся на любой глубине.
+function isInsideDirectConditionArgument(parsed: ParseResult, range: Range): boolean {
+  let nearest: CallSite | undefined;
+  for (const call of parsed.symbols.calls) {
+    if (call.range.start > range.start || call.range.end < range.end) continue;
+    if (call.range.start === range.start && call.range.end === range.end) continue;
+    if (isSwitchCaseSquareArgument(call, range)) return true;
+    if (!nearest || call.range.end - call.range.start < nearest.range.end - nearest.range.start) {
+      nearest = call;
+    }
+  }
+  return !!nearest && isRoundConditionArgument(nearest, range);
+}
+
 function isHtmlTaintCall(call: CallSite): boolean {
   if (
     call.receiverKind !== 'main' ||
@@ -1984,23 +2017,6 @@ function enclosingWriteForCall(
   return best;
 }
 
-function enclosingCallForRange(parsed: ParseResult, range: Range): CallSite | undefined {
-  let best: CallSite | undefined;
-  for (const call of parsed.symbols.calls) {
-    if (call.range.start > range.start || call.range.end < range.end) continue;
-    if (
-      call.range.start === range.start &&
-      call.range.end === range.end
-    ) {
-      continue;
-    }
-    if (!best || call.range.end - call.range.start < best.range.end - best.range.start) {
-      best = call;
-    }
-  }
-  return best;
-}
-
 function readIsInsideSuppressingCall(
   parsed: ParseResult,
   occurrence: VariableOccurrence,
@@ -2012,12 +2028,8 @@ function readIsInsideSuppressingCall(
     if (isHtmlTaintCall(call) && isInsideCallArgument(call, occurrence.range)) {
       return true;
     }
-    if (
-      CONTROL_FLOW_CALLS.has(call.methodName) &&
-      isInsideCallArgument(call, occurrence.range, 'round')
-    ) {
-      return true;
-    }
+    if (isRoundConditionArgument(call, occurrence.range)) return true;
+    if (isSwitchCaseSquareArgument(call, occurrence.range)) return true;
   }
   return false;
 }
@@ -2098,12 +2110,7 @@ function untaintedHtmlDiagnostics(
     const message = untaintedHtmlMessage(
       text.slice(callRange.start, callRange.end),
     );
-    const enclosing = enclosingCallForRange(parsed, call.range);
-    const inRoundCondition =
-      !!enclosing &&
-      CONTROL_FLOW_CALLS.has(enclosing.methodName) &&
-      isInsideCallArgument(enclosing, call.range, 'round');
-    if (inRoundCondition) continue;
+    if (isInsideDirectConditionArgument(parsed, call.range)) continue;
     const write = enclosingWriteForCall(parsed, call);
     if (write) {
       const method = parsed.enclosingMethod(call.range.start);

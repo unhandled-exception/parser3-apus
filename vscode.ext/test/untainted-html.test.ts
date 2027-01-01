@@ -176,6 +176,64 @@ describe('untainted-html diagnostic', () => {
     expect(diagnose(text)).toEqual([]);
   });
 
+  it('treats only switch/case square conditions as non-output and keeps bodies checked', () => {
+    const safe = [
+      '@main[aData]',
+      '  $lRaw[^json:string[$aData]]',
+      '  ^switch[$lRaw]{^case[1]{one}}',
+      '  ^case[$lRaw]{one}',
+      '  ^switch[^json:string[$aData]]{^case[1]{one}}',
+      '  ^case[^json:string[$aData]]{one}',
+      '  ^switch[^string:trim[^json:string[$aData]]]{^case[1]{one}}',
+      '  ^case[^string:trim[^json:string[$aData]]]{one}',
+      '',
+    ].join('\n');
+    expect(diagnose(safe)).toEqual([]);
+    const cases = [
+      ['$lRaw', '<div>$lRaw</div>'],
+      ['$lRaw', '  ^case[1]{$lRaw}'],
+      ['$lRaw', '  ^switch[1]{$lRaw}'],
+      [null, '  ^case[1]{^json:string[$aData]}'],
+      [null, '  ^switch[1]{^json:string[$aData]}'],
+      ['$lRaw', '  ^hash.foreach[$k;$lRaw]{ok}'],
+      ['$lRaw', '  <div>^Foo:switch[$lRaw]</div>'],
+      [null, '  <div>^Foo:switch[^json:string[$aData]]</div>'],
+      ['$lRaw', '  ^lObj.switch[$lRaw]'],
+      [null, '  ^lObj.case[^json:string[$aData]]'],
+      [null, '  ^if(^string:trim[^json:string[$aData]]){ok}'],
+    ] as const;
+    for (const [assignment, usage] of cases) {
+      const text = [
+        '@main[aData]',
+        ...(assignment ? [`  ${assignment}[^json:string[$aData]]`] : []),
+        usage,
+        '',
+      ].join('\n');
+      const diagnostics = diagnose(text);
+      expect(diagnostics, text).toHaveLength(1);
+      expect(diagnostics[0]?.code).toBe('untainted-html');
+      expect(diagnostics[0]?.range.start.line).toBe(1);
+    }
+  });
+
+  it('suppresses switch/case square conditions in non-template HTML strings', () => {
+    const text = [
+      '@CLASS',
+      'Page',
+      '@OPTIONS',
+      'locals',
+      '@run[aData]',
+      '  $lRaw[^json:string[$aData]]',
+      '  $result[<div>$out[^switch[$lRaw]]</div>]',
+      '  $result2[<div>$out[^switch[^json:string[$aData]]]</div>]',
+      '  $result3[<div>$out[^case[1]{^json:string[$aData]}]</div>]',
+      '',
+    ].join('\n');
+    const diagnostics = diagnose(text, 'snippet.p');
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.range.start.line).toBe(8);
+  });
+
   it('still treats ordinary call arguments as potential output', () => {
     const text = [
       '@main[aData]',

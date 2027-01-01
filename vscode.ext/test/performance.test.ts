@@ -1890,6 +1890,12 @@ describe('untainted-html hot path', () => {
         '  <div>^apply-taint[html][^json:string[$aData]]</div>',
         '  <div>^untaint[html]{^json:string[$aData]}</div>',
         '  <div>^taint[html]{^json:string[$aData]}</div>',
+        '  $lSwitch[^json:string[$aData]]',
+        '  ^switch[$lSwitch]{^case[1]{one}}',
+        '  ^switch[^json:string[$aData]]{^case[1]{one}}',
+        '  ^case[^json:string[$aData]]{one}',
+        '  ^case[1]{^json:string[$aData]}',
+        '  ^switch[1]{^json:string[$aData]}',
         '',
       ].join('\n'),
     );
@@ -1910,7 +1916,7 @@ describe('untainted-html hot path', () => {
       expect(diagnostics.map((item) => item.code)).toEqual(
         Array.from({ length: diagnostics.length }, () => 'untainted-html'),
       );
-      expect(diagnostics).toHaveLength(23);
+      expect(diagnostics).toHaveLength(25);
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();
