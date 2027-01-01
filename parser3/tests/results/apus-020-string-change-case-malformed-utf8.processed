@@ -1,0 +1,36 @@
+Content-Type: text/html
+Content-Length: 621
+
+d0 up: 0A==
+d0 low: 0A==
+e280 up: 4oA=
+e280 low: 4oA=
+f09f up: 8J8=
+f09f low: 8J8=
+f09f98 up: 8J+Y
+f09f98 low: 8J+Y
+80 up: gA==
+80 low: gA==
+80a up: gEE=
+80a low: gGE=
+pref up: QdA=
+pref low: YdA=
+sur up: 7aCA
+sur low: 7aCA
+leg5 up: +IiAgIA=
+leg5 low: +IiAgIA=
+leg6 up: /ISAgICA
+leg6 low: /ISAgICA
+ascii up: QUJD
+ascii low: YWJj
+bmp2 up: 0J/QoNCY0JLQldCi
+bmp2 low: 0L/RgNC40LLQtdGC
+bmp3 up: 4oKs
+bmp3 low: 4oKs
+astral up: 8J+YgA==
+astral low: 8J+YgA==
+unmap up: xLHEsMW/4oSm4oSq4oSrwrU=
+unmap low: xLHEsMW/4oSm4oSq4oSrwrU=
+over: Exception type: ,
+Source: upper,
+Comment: change_case_UTF8 error: end pointers do not match
