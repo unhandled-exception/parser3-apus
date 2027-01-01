@@ -1000,7 +1000,7 @@ function staticFieldReferencesAt(
   const target = project.resolveStaticField(file, hit.occurrence);
   if (!target) return [];
   const winner = exportedFieldWinner(target);
-  if (winner && !target.explicit && target.assignments.length === 0) {
+  if (winner && target.assignments.length === 0) {
     return collectExportedResolutionReferences(
       project,
       winner,

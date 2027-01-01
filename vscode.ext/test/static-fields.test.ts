@@ -1229,6 +1229,13 @@ describe('static fields', () => {
     expect(locationKeys(getReferences(ws, mixinUri, declarationPosition, false))).toEqual(
       locationKeys(exportedRefs).filter((key) => key !== declarationKey),
     );
+    const hashKeyPosition = offsetToPosition(
+      userText,
+      userText.indexOf('$lHash[$.tenant') + '$lHash[$.'.length + 1,
+    );
+    const hashKeyRefs = getReferences(ws, userUri, hashKeyPosition, true);
+    expect(hashKeyRefs).toHaveLength(1);
+    expect(hashKeyRefs.every((location) => location.uri === userUri)).toBe(true);
     const declarationRenamed = getRenameEdits(
       ws,
       mixinUri,
@@ -1470,7 +1477,7 @@ describe('static fields', () => {
         `hosts.p:${overrideUsageLine}:baseField`,
       ].sort(),
     );
-    // References показывают выигравший binding override, а rename по r3/r4
+    // References показывают выигравший binding override, а rename по r3/r4
     // дополнительно обновляет одноимённые объявления предков.
     expect(
       refSummary(
@@ -1484,8 +1491,8 @@ describe('static fields', () => {
     ).toEqual(overrideRefs);
 
     for (const name of ['shared', 'run', 'linked', 'plain', 'staticThing']) {
-      expect(getRenameEdits(ws, uri, inheritedPosition, name)).toMatchObject({
-        error: expect.any(String),
+      expect(getRenameEdits(ws, uri, inheritedPosition, name)).toEqual({
+        error: 'Имя уже занято в области видимости',
       });
     }
   });
@@ -1542,6 +1549,31 @@ describe('static fields', () => {
         `${staticUsageLine}:field`,
       ].sort(),
     );
+    const declarationNameOffset = text.indexOf('$.field') + '$.'.length;
+    const declarationPosition = offsetToPosition(text, declarationNameOffset + 1);
+    expect(getPrepareRename(ws, uri, declarationPosition)).toEqual({
+      range: {
+        start: offsetToPosition(text, declarationNameOffset),
+        end: offsetToPosition(text, declarationNameOffset + 'field'.length),
+      },
+      placeholder: 'field',
+    });
+    expect(summary(getReferences(ws, uri, declarationPosition, true))).toEqual(
+      [`${offsetToPosition(text, text.indexOf('$.field')).line}:$.field`],
+    );
+    expect(getReferences(ws, uri, declarationPosition, false)).toEqual([]);
+    const declarationRenamed = getRenameEdits(
+      ws,
+      uri,
+      declarationPosition,
+      'renamedField',
+    );
+    const applied = applyRenameResult(ws, declarationRenamed).get(uri)!;
+    expect(applied).toContain('$.exportFields[$.renamedField[secret]]');
+    expect(applied).toContain('@GET_field[]');
+    expect(applied).toContain('$result[$self.field]');
+    expect(applied).toContain('$result2[$Host:field]');
+    expect(applied).not.toContain('$.field');
   });
 
   it('renames exported field with static assignment from static access', () => {
@@ -1646,6 +1678,79 @@ describe('static fields', () => {
     );
     expect(applied.get(uriOf(hostFile))).toContain('$self.renamedMixin');
     expect(applied.get(uriOf(hostFile))).toContain('$self.own');
+  });
+
+  it('invalidates exported field declaration index after incremental edit', async () => {
+    const { ws, paths } = setupProject({
+      'host.p': [
+        '@CLASS',
+        'Host',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.field[secret]]]',
+        '  $self.secret[1]',
+        '',
+        '@run[]',
+        '  $result[$self.field]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['host.p']!;
+    const uri = uriOf(file);
+    const { project } = ws.locate(uri);
+    expect(project).toBeTruthy();
+    const currentText = () => ws.locate(uri).file?.text ?? fs.readFileSync(file, 'utf8');
+    const refsAt = (needle: string, delta: number) => {
+      const text = currentText();
+      return getReferences(
+        ws,
+        uri,
+        offsetToPosition(text, text.indexOf(needle) + delta),
+        true,
+      )
+        .map((location) => {
+          const target = ws.findFileByUri(location.uri)!;
+          return `${location.range.start.line}:${rangeText(target.text, location.range)}`;
+        })
+        .sort();
+    };
+    const original = fs.readFileSync(file, 'utf8');
+    expect(refsAt('$self.field', '$self.'.length)).toEqual(
+      ['7:$.field', '11:field'].sort(),
+    );
+
+    const shifted = original.replace('@CLASS\nHost\n', '@CLASS\nHost\n# shifted\n');
+    const rebuildsBeforeShift = project!.getStats().metadataRebuilds;
+    await ws.updateOpenDocumentAsync(
+      uri,
+      shifted,
+      parse(shifted, { file }),
+      undefined,
+      false,
+    );
+    expect(project!.getStats().metadataRebuilds).toBe(rebuildsBeforeShift);
+    const shiftedRefs = refsAt('$self.field', '$self.'.length);
+    expect(shiftedRefs).toEqual(['8:$.field', '12:field'].sort());
+    await ws.refreshMetadataAsync();
+    expect(refsAt('$self.field', '$self.'.length)).toEqual(shiftedRefs);
+
+    const renamed = shifted
+      .replace('$.exportFields[$.field[secret]]', '$.exportFields[$.next[secret]]')
+      .replace('$self.field', '$self.next');
+    await ws.updateOpenDocumentAsync(
+      uri,
+      renamed,
+      parse(renamed, { file }),
+      undefined,
+      false,
+    );
+    const renamedRefs = refsAt('$self.next', '$self.'.length);
+    expect(renamedRefs).toEqual(['8:$.next', '12:next'].sort());
+    await ws.refreshMetadataAsync();
+    expect(refsAt('$self.next', '$self.'.length)).toEqual(renamedRefs);
   });
 
   it('does not treat BASE or CLASS keywords as static field class references', () => {

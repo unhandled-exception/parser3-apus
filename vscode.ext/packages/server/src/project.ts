@@ -364,7 +364,7 @@ export function exportedFieldResolution(
 export function exportedFieldWinner(
   target: StaticFieldTarget | undefined,
 ): ExportedFieldBinding | undefined {
-  if (target?.origin !== 'project') return undefined;
+  if (target?.origin !== 'project' || target.explicit) return undefined;
   return target.exportedFields[0];
 }
 
@@ -3068,10 +3068,16 @@ export class ProjectIndex {
     fieldName: string,
   ): ExportedFieldBinding[] {
     const declarations: ExportedFieldBinding[] = [];
-    for (const cls of this.classLineage(className)) {
+    const visited = new Set<string>();
+    const visit = (cls: string): void => {
+      if (visited.has(cls)) return;
+      visited.add(cls);
       const binding = this.getExportedFieldDeclaration(cls, fieldName);
       if (binding) declarations.push(binding);
-    }
+      for (const base of this.baseByClass.get(cls) ?? []) visit(base);
+      for (const mixin of this.getClassMixins(cls)) visit(mixin);
+    };
+    visit(className);
     return declarations;
   }
 

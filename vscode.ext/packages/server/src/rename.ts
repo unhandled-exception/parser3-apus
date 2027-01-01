@@ -318,8 +318,9 @@ function detectRename(
           propertyName: target.fieldName,
         };
       }
-      if (target.exportedFields.length > 0) {
-        return exportedFieldDetection(file, fieldRange, target);
+      const exported = exportedFieldWinner(target);
+      if (exported) {
+        return exportedFieldDetection(file, fieldRange, exported);
       }
       return {
         kind: 'static-field',
@@ -1469,7 +1470,8 @@ export function getRenameEdits(
     const family = classFamily(project, [detection.className], isCancelled);
     if (
       familyHasName(project, index, family, newName, detection.fieldName) ||
-      (newName !== detection.fieldName &&
+      (detection.kind === 'exported-field' &&
+        newName !== detection.fieldName &&
         [...family].some((cls) =>
           project.getStaticFieldNames(cls).includes(newName),
         ))

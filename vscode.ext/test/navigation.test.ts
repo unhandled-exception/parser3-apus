@@ -1356,6 +1356,7 @@ describe('navigation', () => {
     const classRefs = refs(ws, host, '@ModImpl', 0, 2);
     expect(refKeys(classRefs)).toEqual(expectedClassKeys);
     expect(uniqueCount(classRefs)).toBe(classRefs.length);
+    expect(refKeys(refs(ws, host, '@ModImpl', 1, 2))).toEqual(expectedClassKeys);
 
     const expectedNameKeys = [0, 1, 2]
       .map((occurrence) =>
@@ -1370,6 +1371,19 @@ describe('navigation', () => {
     const nameRefs = refs(ws, host, 'first;', 0, 0);
     expect(refKeys(nameRefs)).toEqual(expectedNameKeys);
     expect(uniqueCount(nameRefs)).toBe(nameRefs.length);
+    expect(
+      refKeys(
+        getReferences(
+          ws,
+          uriOf(host),
+          offsetToPosition(
+            hostText,
+            offsetOfOccurrence(hostText, 'first', 1) + 1,
+          ),
+          true,
+        ),
+      ),
+    ).toEqual(expectedNameKeys);
     const declarationKey = locationKey(
       host,
       hostText,
