@@ -1,6 +1,6 @@
-From e71958eaadf72ef4672f0dd3dc392a8e3c871d67 Mon Sep 17 00:00:00 2001
+From 0b586a5f992f653ceb4f9c2c80ac48e3351c8ce5 Mon Sep 17 00:00:00 2001
 From: Oleg Volchkov <oleg@volchkov.net>
-Date: Fri, 1 Jan 2027 10:21:14 +0300
+Date: Fri, 1 Jan 2027 10:30:06 +0300
 Subject: [PATCH] untaint: synchronize lazy Name2lang_hash initialization
 
 Name2lang_hash::instance() creates the static taint language table
@@ -21,7 +21,7 @@ change.
  1 file changed, 2 insertions(+)
 
 diff --git a/src/main/untaint.C b/src/main/untaint.C
-index 759ba094d..05a5b170b 100644
+index 759ba094d..4ba80c754 100644
 --- a/src/main/untaint.C
 +++ b/src/main/untaint.C
 @@ -17,6 +17,7 @@ volatile const char * IDENT_UNTAINT_C="$Id: untaint.C,v 1.187 2026/12/25 03:23:4
@@ -36,7 +36,7 @@ index 759ba094d..05a5b170b 100644
  	}
  
  	static Name2lang_hash &instance(){
-+		SYNCHRONIZED; // the first initialization is not thread safe, the next ones do nothing. Never shut down: the next request needs it
++		SYNCHRONIZED; // guards the first initialization, the next calls only check singleton. Never shut down: the next request needs it
  		static Name2lang_hash *singleton=NULL;
  		if(!singleton)
  			singleton=new Name2lang_hash;

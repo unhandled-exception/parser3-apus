@@ -622,7 +622,7 @@ public:
 	}
 
 	static Name2lang_hash &instance(){
-		SYNCHRONIZED; // the first initialization is not thread safe, the next ones do nothing. Never shut down: the next request needs it
+		SYNCHRONIZED; // guards the first initialization, the next calls only check singleton. Never shut down: the next request needs it
 		static Name2lang_hash *singleton=NULL;
 		if(!singleton)
 			singleton=new Name2lang_hash;

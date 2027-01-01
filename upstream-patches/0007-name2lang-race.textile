@@ -1,12 +1,12 @@
 h1. Гонка ленивой инициализации таблицы имён taint-языков при параллельных запросах
 
-*Проблема.* В @src/main/untaint.C@ функция @Name2lang_hash::instance()@ создаёт статическую таблицу имён taint-языков лениво и без синхронизации: @if(!singleton) singleton=new Name2lang_hash;@. Parser3 обслуживает запросы параллельно в потоках одного процесса (встроенный httpd в режиме @threaded@, @connection_thread@), а @String::name2lang()@ вызывается во время обработки запроса: из @^taint[...]@, @^apply-taint[...]@, @^json@ с taint, @reflection@ и @$response@. Если два потока впервые вызывают @instance()@ одновременно, оба могут увидеть @singleton==NULL@, дважды построить таблицу и одновременно писать указатель и поля таблицы. По стандарту C++ это гонка данных и undefined behavior: возможны утечка, чтение недоинициализированной таблицы и падение. Похожие ленивые кэши в Parser3 уже используют @SYNCHRONIZED@.
+*Проблема.* В @src/main/untaint.C@ функция @Name2lang_hash::instance()@ создаёт статическую таблицу имён taint-языков лениво и без синхронизации: @if(!singleton) singleton=new Name2lang_hash;@. Parser3 обслуживает запросы параллельно в потоках одного процесса (встроенный httpd в режиме @threaded@, @connection_thread@), а @String::name2lang()@ вызывается во время обработки запроса: из @^taint[...]@, @^apply-taint[...]@, @^json@ с taint, @reflection@ и @$response@. Если два потока впервые вызывают @instance()@ одновременно, оба могут увидеть @singleton==NULL@, дважды построить таблицу и одновременно писать указатель и поля таблицы. По стандарту C++ это гонка данных и undefined behavior: возможны утечка, чтение частично построенной таблицы, исключение @invalid taint language@ на допустимом имени и падение. Функция @name2lang()@ выбирает язык экранирования taint-данных, поэтому неопределённое поведение при чтении таблицы потенциально затрагивает и экранирование. Похожие ленивые кэши в Parser3 уже используют @SYNCHRONIZED@.
 
 *Что меняет патч.*
 
 * @src/main/untaint.C@: подключён @pa_threads.h@.
 * В @Name2lang_hash::instance()@ добавлен @SYNCHRONIZED@: инициализация таблицы выполняется под @global_mutex@, остальные вызовы после инициализации только проверяют указатель под тем же мьютексом.
-* Исключение @invalid taint language@ по-прежнему бросает @String::name2lang()@ после возврата из @instance()@, вне захваченного мьютекса: предупреждение @pa_threads.h@ о @THROW@ под мьютексом не нарушается.
+* @String::name2lang()@ по-прежнему бросает @invalid taint language@ после возврата из @instance()@, вне захваченного мьютекса: правило @pa_threads.h@ о @THROW@ под мьютексом не нарушено.
 * Других изменений нет: только @src/main/untaint.C@ (две добавленные строки).
 
 *Что не меняет.*
@@ -19,7 +19,12 @@ h1. Гонка ленивой инициализации таблицы имён
 
 * Патч применяется через @git am@ к чистому @artlebedev/parser3@ @master@ (@71aa96655@): @git am /path/to/0007-name2lang-race.patch@.
 * На macOS (Apple clang 21) конфигурация с @CXXFLAGS='-g -O2 -std=c++17 -Wno-narrowing'@, сборка @make -j16@ и @make -C tests tests@ проходят; набор файлов с отличиями от эталонов (15 из 482) до и после патча одинаковый (например, @490@ и @493@ собираются без mailreceive).
-* TSan-проверка: 16 потоков после общего барьера вызывают @String::name2lang("html")@ 1000 раз. До патча ThreadSanitizer сообщает о гонке в @Name2lang_hash::instance()@ и @HashString<String::Language>::put()@, после патча сообщений нет.
+* Минимальное репро: несколько потоков после общего барьера одновременно вызывают:
+
+<pre><code>String name("html");
+String::name2lang(name);</code></pre>
+
+В сборке с @-fsanitize=thread@ (16 потоков, по 1000 вызовов) до патча ThreadSanitizer сообщает о гонке в @Name2lang_hash::instance()@ и @HashString<String::Language>::put()@, после патча сообщений нет.
 
 *Применение.*
 
