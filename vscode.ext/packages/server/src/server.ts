@@ -45,11 +45,13 @@ import {
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
 import {
+  emptyWorkspaceLintSummary,
   isWorkspaceLintFile,
   lintWorkspace,
   WORKSPACE_LINT_PROGRESS_NOTIFICATION,
   WorkspaceLintFileResult,
   WorkspaceLintResult,
+  WorkspaceLintSingleFlight,
 } from './lint-workspace';
 import { IndexedFile, ProjectIndex, WorkspaceManager, canonicalPath } from './project';
 import { computeLocalSemanticTokens, computeSemanticTokens, semanticTokensLegend } from './semantic';
@@ -1470,63 +1472,59 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     },
   );
 
+  const lintWorkspaceFlight = new WorkspaceLintSingleFlight();
+
   connection.onRequest(
     'parser3-apus/lintWorkspace',
-    async (_params: unknown, token): Promise<WorkspaceLintResult> => {
-      await workspaceReady;
-      const releaseLint = await acquireLintReader();
-      try {
-        await ensureMetadataFresh();
-        if (!workspace) {
-          return {
-            cancelled: false,
-            folders: [],
-            summary: {
-              checkedFiles: 0,
-              problemFiles: 0,
-              problems: 0,
-              errors: 0,
-              warnings: 0,
-              informations: 0,
-            },
-          };
-        }
-        for (const uri of documents.uris()) documents.ensureParsed(uri);
-        const snapshotDiagnostics = new Map(publishedDiagnostics);
-        const snapshotScan = new Map(workspaceScan);
-        const result = await lintWorkspace(
-          workspace,
-          diagnosticRules,
-          () => token.isCancellationRequested,
-          {
-            onFileChecked: (file) => {
-              sendDiagnostics(file.uri, file.diagnostics);
-            },
-            onProgress: (progress) => {
-              void connection.sendNotification(WORKSPACE_LINT_PROGRESS_NOTIFICATION, progress);
-            },
-            methodDocMarkerClassPrefixes,
-          },
-        );
-        if (result.cancelled) {
-          restoreLintSnapshot(snapshotDiagnostics, snapshotScan);
-          return result;
-        }
-        const next = new Map<string, Diagnostic[]>();
-        for (const folder of result.folders) {
-          for (const file of folder.files) {
-            next.set(file.uri, file.diagnostics);
+    async (_params: unknown, token): Promise<WorkspaceLintResult> =>
+      lintWorkspaceFlight.runIfIdle(async () => {
+        await workspaceReady;
+        const releaseLint = await acquireLintReader();
+        try {
+          await ensureMetadataFresh();
+          if (!workspace) {
+            return {
+              cancelled: false,
+              folders: [],
+              summary: emptyWorkspaceLintSummary(),
+            };
           }
+          for (const uri of documents.uris()) documents.ensureParsed(uri);
+          const snapshotDiagnostics = new Map(publishedDiagnostics);
+          const snapshotScan = new Map(workspaceScan);
+          const result = await lintWorkspace(
+            workspace,
+            diagnosticRules,
+            () => token.isCancellationRequested,
+            {
+              onFileChecked: (file) => {
+                sendDiagnostics(file.uri, file.diagnostics);
+              },
+              onProgress: (progress) => {
+                void connection.sendNotification(WORKSPACE_LINT_PROGRESS_NOTIFICATION, progress);
+              },
+              methodDocMarkerClassPrefixes,
+            },
+          );
+          if (result.cancelled) {
+            restoreLintSnapshot(snapshotDiagnostics, snapshotScan);
+            return result;
+          }
+          const next = new Map<string, Diagnostic[]>();
+          for (const folder of result.folders) {
+            for (const file of folder.files) {
+              next.set(file.uri, file.diagnostics);
+            }
+          }
+          for (const uri of workspaceScan.keys()) {
+            if (!next.has(uri)) sendDiagnostics(uri, []);
+          }
+          workspaceScan = next;
+          return result;
+        } finally {
+          releaseLint();
         }
-        for (const uri of workspaceScan.keys()) {
-          if (!next.has(uri)) sendDiagnostics(uri, []);
-        }
-        workspaceScan = next;
-        return result;
-      } finally {
-        releaseLint();
-      }
-    },
+      }),
   );
 
   await connection.listen();

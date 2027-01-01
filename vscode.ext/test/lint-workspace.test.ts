@@ -1,14 +1,19 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validateCatalog } from '@parser3-apus/catalog';
 import {
+  cancelledWorkspaceLintResult,
   DEFAULT_DIAGNOSTIC_RULES,
   lintWorkspace,
   WorkspaceLintProgress,
+  WorkspaceLintResult,
+  WorkspaceLintSingleFlight,
   WorkspaceManager,
 } from '../packages/server/src';
+import * as diagnosticsModule from '../packages/server/src/diagnostics';
+import { deferred } from './deferred';
 
 const tmpDirs: string[] = [];
 
@@ -228,5 +233,103 @@ describe('streaming workspace lint', () => {
       totalFiles: 3,
       summary: { checkedFiles: 3, problemFiles: 3, problems: 3 },
     });
+  });
+});
+
+function completedLintResult(checkedFiles = 1): WorkspaceLintResult {
+  return {
+    cancelled: false,
+    folders: [],
+    summary: {
+      checkedFiles,
+      problemFiles: 0,
+      problems: 0,
+      errors: 0,
+      warnings: 0,
+      informations: 0,
+    },
+  };
+}
+
+describe('workspace lint single-flight', () => {
+  it('does not invoke the active scan function for a concurrent request', async () => {
+    const gate = deferred();
+    const flight = new WorkspaceLintSingleFlight();
+    const run = vi.fn(async () => {
+      await gate.promise;
+      return completedLintResult(2);
+    });
+    const first = flight.runIfIdle(run);
+    const second = await flight.runIfIdle(run);
+    expect(second).toEqual(cancelledWorkspaceLintResult());
+    expect(run).toHaveBeenCalledTimes(1);
+    gate.resolve();
+    await expect(first).resolves.toEqual(completedLintResult(2));
+    await expect(flight.runIfIdle(run)).resolves.toEqual(completedLintResult(2));
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not call collectDiagnostics for a concurrent request', async () => {
+    const workspace = await setupWorkspace({
+      'a.p': badText('A'),
+      'b.p': badText('B'),
+    });
+    const flight = new WorkspaceLintSingleFlight();
+    const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
+    const gate = deferred();
+    const first = flight.runIfIdle(async () => {
+      await gate.promise;
+      return lintWorkspace(workspace, onlyRule('missing-locals'), () => false, {
+        yieldToEventLoop: async () => undefined,
+      });
+    });
+    try {
+      const second = await flight.runIfIdle(async () =>
+        lintWorkspace(workspace, onlyRule('missing-locals'), () => false),
+      );
+      expect(second).toEqual(cancelledWorkspaceLintResult());
+      expect(collectSpy).not.toHaveBeenCalled();
+      gate.resolve();
+      await expect(first).resolves.toMatchObject({
+        cancelled: false,
+        summary: { checkedFiles: 2 },
+      });
+      expect(collectSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      gate.resolve();
+      collectSpy.mockRestore();
+    }
+  });
+
+  it('releases the guard after a completed run with an empty summary', async () => {
+    const flight = new WorkspaceLintSingleFlight();
+    await expect(flight.runIfIdle(async () => completedLintResult(0))).resolves.toEqual(
+      completedLintResult(0),
+    );
+    await expect(flight.runIfIdle(async () => completedLintResult())).resolves.toEqual(
+      completedLintResult(),
+    );
+  });
+
+  it('releases the guard after an error', async () => {
+    const flight = new WorkspaceLintSingleFlight();
+    await expect(
+      flight.runIfIdle(async () => {
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+    await expect(flight.runIfIdle(async () => completedLintResult())).resolves.toEqual(
+      completedLintResult(),
+    );
+  });
+
+  it('releases the guard after a cancelled run', async () => {
+    const flight = new WorkspaceLintSingleFlight();
+    await expect(
+      flight.runIfIdle(async () => cancelledWorkspaceLintResult()),
+    ).resolves.toEqual(cancelledWorkspaceLintResult());
+    await expect(flight.runIfIdle(async () => completedLintResult())).resolves.toEqual(
+      completedLintResult(),
+    );
   });
 });

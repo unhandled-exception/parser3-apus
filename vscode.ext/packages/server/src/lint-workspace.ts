@@ -57,6 +57,30 @@ const EMPTY_SUMMARY: WorkspaceLintSummary = {
   informations: 0,
 };
 
+export function emptyWorkspaceLintSummary(): WorkspaceLintSummary {
+  return { ...EMPTY_SUMMARY };
+}
+
+export function cancelledWorkspaceLintResult(): WorkspaceLintResult {
+  return { cancelled: true, folders: [], summary: emptyWorkspaceLintSummary() };
+}
+
+export class WorkspaceLintSingleFlight {
+  private active = false;
+
+  async runIfIdle(
+    run: () => Promise<WorkspaceLintResult>,
+  ): Promise<WorkspaceLintResult> {
+    if (this.active) return cancelledWorkspaceLintResult();
+    this.active = true;
+    try {
+      return await run();
+    } finally {
+      this.active = false;
+    }
+  }
+}
+
 function workspaceLintRelativePath(
   project: ProjectIndex,
   file: IndexedFile,
@@ -144,7 +168,7 @@ export async function lintWorkspace(
   };
   const cancelledResult = (): WorkspaceLintResult => {
     sendProgress(true);
-    return { cancelled: true, folders: [], summary: { ...EMPTY_SUMMARY } };
+    return cancelledWorkspaceLintResult();
   };
   for (const target of targets) {
     if (isCancelled()) return cancelledResult();
