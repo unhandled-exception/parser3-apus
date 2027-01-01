@@ -5,6 +5,17 @@
 релизная публикация для macOS arm64 временно приостановлена (ADR 0022,
 `docs/agents/release.md`).
 
+## [Не выпущено]
+
+### Исправлено
+
+- Гонка ленивой инициализации таблицы имён taint-языков
+  `Name2lang_hash` в `String::name2lang`/`String::lang2name`: одновременные
+  первые вызовы в потоках встроенного httpd могли дважды инициализировать
+  таблицу и читать её без синхронизации. Инициализация переведена на
+  `SYNCHRONIZED`/`global_mutex`, исключение `invalid taint language`
+  остаётся вне блокировки; поведение и тексты ошибок не изменились (#768).
+
 ## [0.8.0] - 2027-01-01
 
 ### Исправлено
@@ -747,6 +758,7 @@
   после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
+[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.8.0...apus-dev
 [0.8.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/unhandled-exception/parser3-apus/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.6.0...v0.7.0
