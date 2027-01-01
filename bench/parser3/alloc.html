@@ -1,0 +1,121 @@
+@main[]
+  $request:charset[UTF-8]
+  $response:charset[UTF-8]
+  $base[Привет, мир! Hello, world! 0123456789 <tag>&" a/b^#09^#0A]
+  $n(30000)
+  $every(3000)
+  $total(0)
+
+  ^memory:auto-compact(0)
+
+  ^memory:compact[]
+  $t0[$status:rusage]
+  ^work_loop[$n;$base]
+  $t1[$status:rusage]
+  $m0[$status:memory]
+  $d($t1.tv_sec-$t0.tv_sec+($t1.tv_usec-$t0.tv_usec)/1000000)
+  $cpu($t1.utime+$t1.stime-$t0.utime-$t0.stime)
+  $total($total+$d)
+  BENCH gc_off=$d
+  BENCH gc_off_cpu=$cpu
+  BENCH gc_off_used=$m0.used
+  BENCH gc_off_free=$m0.free
+  BENCH gc_off_ever=$m0.ever_allocated_since_compact
+  BENCH gc_off_ever_start=$m0.ever_allocated_since_start
+
+  ^memory:compact[]
+  $i(0)
+  $pause(0)
+  $count(0)
+  $t0[$status:rusage]
+
+  ^while($i<$n){
+    $s[^base.upper[]]
+    $m[^base.mid(5;60)]
+    $p[^base.pos[42]]
+    $e[^base.js-escape[]]
+    $h[^hash::create[]]
+    $h.a[$i]
+    $h.b[$s]
+    $h.c[$m]
+    $keys[^h.keys[]]
+    $a[^array::create[]]
+    $a.0[$s]
+    $a.1[$m]
+    $c[^a.count[]]
+    $t[^table::create[nameless]{col1	col2
+v1	v2
+v3	v4}]
+    ^if($i%$every==0){
+      $c0[$status:rusage]
+      ^memory:compact[]
+      $c1[$status:rusage]
+      $pause($pause+$c1.tv_sec-$c0.tv_sec+($c1.tv_usec-$c0.tv_usec)/1000000)
+      $count($count+1)
+    }
+    $i($i+1)
+  }
+  $t1[$status:rusage]
+  $m1[$status:memory]
+  $d($t1.tv_sec-$t0.tv_sec+($t1.tv_usec-$t0.tv_usec)/1000000)
+  $cpu($t1.utime+$t1.stime-$t0.utime-$t0.stime)
+  $total($total+$d)
+  BENCH gc_compact=$d
+  BENCH gc_compact_cpu=$cpu
+  BENCH gc_compact_pause=$pause
+  BENCH gc_compact_count=$count
+  BENCH gc_compact_used=$m1.used
+  BENCH gc_compact_free=$m1.free
+  BENCH gc_compact_ever=$m1.ever_allocated_since_compact
+  BENCH gc_compact_ever_start=$m1.ever_allocated_since_start
+
+  ^memory:auto-compact(0)
+
+  ^memory:compact[]
+  $a(0)
+
+  ^while($a<5){
+    $level($a+1)
+    ^memory:compact[]
+    ^memory:auto-compact($level)
+    $t0[$status:rusage]
+    ^work_loop[$n;$base]
+    $t1[$status:rusage]
+    ^memory:auto-compact(0)
+    $m[$status:memory]
+    $d($t1.tv_sec-$t0.tv_sec+($t1.tv_usec-$t0.tv_usec)/1000000)
+    $cpu($t1.utime+$t1.stime-$t0.utime-$t0.stime)
+    $total($total+$d)
+    BENCH gc_auto_${level}=$d
+    BENCH gc_auto_${level}_cpu=$cpu
+    BENCH gc_auto_${level}_used=$m.used
+    BENCH gc_auto_${level}_free=$m.free
+    BENCH gc_auto_${level}_ever=$m.ever_allocated_since_compact
+    BENCH gc_auto_${level}_ever_start=$m.ever_allocated_since_start
+    $a($a+1)
+  }
+
+  BENCH metric_s=$total
+
+@work_loop[n;base]
+  $wl_i(0)
+
+  ^while($wl_i<$n){
+    $wl_s[^base.upper[]]
+    $wl_m[^base.mid(5;60)]
+    $wl_p[^base.pos[42]]
+    $wl_e[^base.js-escape[]]
+    $wl_h[^hash::create[]]
+    $wl_h.a[$wl_i]
+    $wl_h.b[$wl_s]
+    $wl_h.c[$wl_m]
+    $wl_keys[^wl_h.keys[]]
+    $wl_a[^array::create[]]
+    $wl_a.0[$wl_s]
+    $wl_a.1[$wl_m]
+    $wl_c[^wl_a.count[]]
+    $wl_t[^table::create[nameless]{col1	col2
+v1	v2
+v3	v4}]
+    $wl_i($wl_i+1)
+  }
