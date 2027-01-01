@@ -378,8 +378,17 @@ function validTemplateDirectivePlacement(
   const before = file.text.slice(0, lineStart);
   if (before.lastIndexOf('<!--') > before.lastIndexOf('-->')) return false;
   const lower = before.toLowerCase();
-  if (lower.lastIndexOf('<script') > lower.lastIndexOf('</script>')) return false;
-  if (lower.lastIndexOf('<style') > lower.lastIndexOf('</style>')) return false;
+  const tagRe = /<(\/?)(script|style)(?=[\s/>])[^>]*>/g;
+  let openTag: string | undefined;
+  let match: RegExpExecArray | null;
+  while ((match = tagRe.exec(lower))) {
+    if (match[1] === '/') {
+      if (openTag === match[2]) openTag = undefined;
+    } else {
+      openTag = match[2];
+    }
+  }
+  if (openTag) return false;
   let depth = 0;
   for (const token of file.parse.tokens) {
     if (token.end > lineStart) break;

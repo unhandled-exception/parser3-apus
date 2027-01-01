@@ -468,11 +468,22 @@ export class Parser {
       }
       if (this.template.script || this.template.style) {
         const which = this.template.script ? 'script' : 'style';
-        if (ch === '<' && this.text.slice(i, i + 2 + which.length).toLowerCase() === `</${which}`) {
-          if (i > runStart) this.emit(runKind, runStart, i);
-          let j = i + 2 + which.length;
+        const closeName = `</${which}`;
+        const afterName = this.text[i + closeName.length];
+        if (
+          ch === '<' &&
+          this.text.slice(i, i + closeName.length).toLowerCase() === closeName &&
+          afterName !== undefined &&
+          (isWhitespaceChar(afterName) || afterName === '/' || afterName === '>')
+        ) {
+          let j = i + closeName.length;
           while (j < end && this.text[j] !== '>') j++;
-          if (j < end) j++;
+          if (j >= end) {
+            i++;
+            continue;
+          }
+          if (i > runStart) this.emit(runKind, runStart, i);
+          j++;
           this.emit('html-tag', i, j);
           this.template.script = false;
           this.template.style = false;
@@ -566,6 +577,38 @@ export class Parser {
     this.flushTemplateSegment(start, end);
   }
 
+  private hasSquareClosingBracket(from: number): boolean {
+    let depth = 0;
+    for (let i = from; i < this.n; i++) {
+      const ch = this.text[i]!;
+      if (this.isColumn1(i) && (ch === '@' || ch === '^' || ch === '#')) return false;
+      if (ch === '^') {
+        const next = this.text[i + 1];
+        if (next !== undefined && ESCAPABLE.has(next)) {
+          if (
+            next === '#' &&
+            isHexDigitChar(this.text[i + 2]) &&
+            isHexDigitChar(this.text[i + 3])
+          ) {
+            i += 3;
+          } else {
+            i += 1;
+          }
+          continue;
+        }
+      }
+      if (ch === '[') {
+        depth++;
+        continue;
+      }
+      if (ch === ']') {
+        if (depth === 0) return true;
+        depth--;
+      }
+    }
+    return false;
+  }
+
   private parseTextRegion(
     stopChar: ']' | '}' | undefined,
     env: 'text' | 'square' | 'curly',
@@ -574,6 +617,7 @@ export class Parser {
     let stopped = false;
     let squareBraceDepth = 0;
     let squareBracketDepth = 0;
+    let squareClosingBracket: boolean | undefined;
     while (this.pos < this.n) {
       const ch = this.text[this.pos];
       if (env === 'square' && ch === '[') {
@@ -604,12 +648,12 @@ export class Parser {
           continue;
         }
         // Непарная `}` — обычный текст в квадратном строковом литерале, если
-        // квадратная группа скоро закрывается (например, `$text[hello }]`). Если
-        // `]` не следует, это, вероятно, незакрытая группа внутри внешнего
-        // фигурного блока: останавливаемся, чтобы внешний блок восстановился.
-        let lookahead = this.pos + 1;
-        while (lookahead < this.n && isWhitespaceChar(this.text[lookahead])) lookahead++;
-        if (this.text[lookahead] === ']') {
+        // у группы есть закрывающая `]` до границы строки/директивы (например,
+        // `^m[hello}world]`). Если `]` не находится, это, вероятно, незакрытая
+        // группа внутри внешнего фигурного блока: останавливаемся, чтобы
+        // внешний блок восстановился.
+        squareClosingBracket ??= this.hasSquareClosingBracket(this.pos + 1);
+        if (squareClosingBracket) {
           this.pos++;
           continue;
         }
@@ -1486,6 +1530,9 @@ export class Parser {
       }
       break;
     }
+    if (args.length === 0) {
+      this.error('missing-call-arguments', 'missing call argument group', start, this.pos);
+    }
     const end = this.pos;
     node.end = end;
     node.rawName = methodName;
@@ -1545,6 +1592,18 @@ export class Parser {
     this.closeNode(node, end);
   }
 
+  private isEmptyRoundPart(range: Range): boolean {
+    if (this.text.slice(range.start, range.end).trim().length === 0) return true;
+    const tokens = this.tokensOverlapping(range);
+    return (
+      tokens.length > 0 &&
+      tokens.every(
+        (token) =>
+          token.kind === 'comment' || token.kind === 'whitespace' || token.kind === 'newline',
+      )
+    );
+  }
+
   private parseArgumentGroup(openChar: string): CallArgument {
     const start = this.pos;
     const syntax: CallArgument['syntax'] =
@@ -1558,6 +1617,18 @@ export class Parser {
     else if (syntax === 'square') this.parseTextRegion(']', 'square');
     else this.parseTextRegion('}', 'curly');
     const contentEnd = this.pos;
+    if (syntax === 'round') {
+      const parts = nodeContentParts(
+        contentStart,
+        contentEnd,
+        collectNodeSeparators(node, 'round'),
+      );
+      for (const part of parts) {
+        if (this.isEmptyRoundPart(part)) {
+          this.error('empty-call-argument', 'empty call argument', part.start, part.end);
+        }
+      }
+    }
     const closeChar = syntax === 'round' ? ')' : syntax === 'square' ? ']' : '}';
     if (this.text[this.pos] === closeChar) {
       this.emit('punctuation', this.pos, this.pos + 1);

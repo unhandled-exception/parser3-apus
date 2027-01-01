@@ -282,4 +282,30 @@ describe('untainted-html diagnostic', () => {
     expect(diagnostics[0]?.range.start.line).toBe(1);
   });
 
+  it('closes script/style diagnostics ranges only on tag-name boundaries', () => {
+    const text = [
+      '@main[aData]',
+      '  <script>',
+      '    ^json:string[$aData]',
+      '  </scripture>',
+      '  </script-x>',
+      '    ^json:string[$aData]',
+      '  </script >',
+      '    ^json:string[$aData]',
+      '  <style>',
+      '    ^json:string[$aData]',
+      '  </styles>',
+      '  </style-x>',
+      '    ^json:string[$aData]',
+      '  </style/>',
+      '    ^json:string[$aData]',
+      '  <script-foo>',
+      '    ^json:string[$aData]',
+      '  <style-foo>',
+      '    ^json:string[$aData]',
+      '',
+    ].join('\n');
+    const diagnostics = diagnose(text);
+    expect(diagnostics.map((d) => d.range.start.line)).toEqual([7, 14, 16, 18]);
+  });
 });

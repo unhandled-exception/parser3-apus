@@ -964,4 +964,140 @@ describe('call parameters', () => {
     const round = mCalls[1]!.parameters;
     expect(round.map((p) => p.literalText)).toEqual(['where']);
   });
+  it('keeps unbalanced } as text in square arguments and values', () => {
+    const text = '@main[]\n^m[hello}world]\n$text[hello}world]\n';
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const call = result.symbols.calls.find((c) => c.methodName === 'm')!;
+    expect(
+      text.slice(call.arguments[0]!.contentRange.start, call.arguments[0]!.contentRange.end),
+    ).toBe('hello}world');
+    const variable = result.symbols.variables.find((v) => v.name === 'text')!;
+    expect(variable.kind).toBe('write');
+    expect(text.slice(variable.range.start, variable.range.end)).toBe('$text[hello}world]');
+  });
+
+  it('recovers inner square } inside an outer block and keeps } in a closed square group', () => {
+    const closedText = '@main[]\n^if(true){ $v[abc } ] }\n';
+    const closed = parse(closedText);
+    expect(closed.errors).toEqual([]);
+    assertLossless(closedText, closed);
+    const openText = '@main[]\n^if(true){ $x[abc } }\n@next[]\n  $result[ok]\n';
+    const open = parse(openText);
+    expect(open.errors.map((error) => error.code)).toContain('unterminated-group');
+    expect(open.symbols.methods.map((method) => method.name)).toContain('next');
+    expect(
+      open.symbols.variables.some((variable) => variable.name === 'result' && variable.kind === 'write'),
+    ).toBe(true);
+    assertLossless(openText, open);
+
+    const escapedBracketText = '@main[]\n^if(true){ $x[abc }^] }\n@next[]\n  $result[ok]\n';
+    const escapedBracket = parse(escapedBracketText);
+    expect(escapedBracket.errors.map((error) => error.code)).toContain('unterminated-group');
+    expect(escapedBracket.symbols.methods.map((method) => method.name)).toContain('next');
+    expect(
+      escapedBracket.symbols.variables.some(
+        (variable) => variable.name === 'result' && variable.kind === 'write',
+      ),
+    ).toBe(true);
+    assertLossless(escapedBracketText, escapedBracket);
+  });
+
+  it('closes script/style only on a tag-name boundary', () => {
+    const text = [
+      '@main[]',
+      '  <script>var a = "</scripture>"; var b = "</script-x>";</script >',
+      '  <style>.a { content: "</styles>"; }</style/>',
+      '  <script>var c = 1;var d = "</scripture>";</script>',
+      '  <script>var e = 1;</script',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    assertLossless(text, result);
+    const scriptTokens = result.tokens.filter((token) => token.kind === 'html-script');
+    expect(scriptTokens.some((token) => token.text.includes('</scripture>'))).toBe(true);
+    expect(scriptTokens.some((token) => token.text.includes('</script-x>'))).toBe(true);
+    expect(scriptTokens.some((token) => token.text.includes('var d = "</scripture>"'))).toBe(true);
+    expect(scriptTokens[scriptTokens.length - 1]!.text).toContain('var e = 1;</script');
+    const styleTokens = result.tokens.filter((token) => token.kind === 'html-style');
+    expect(styleTokens.some((token) => token.text.includes('</styles>'))).toBe(true);
+    const htmlTags = result.tokens.filter((token) => token.kind === 'html-tag').map((token) => token.text);
+    expect(htmlTags).toEqual(
+      expect.arrayContaining(['</script >', '</style/>', '</script>']),
+    );
+    const unclosedOpen = parse(
+      '@main[]\n  <scripture>var x = 1;</scripture>\n  <style-x>.a{}</style-x>\n',
+    );
+    expect(unclosedOpen.tokens.some((token) => token.kind === 'html-script')).toBe(false);
+    expect(unclosedOpen.tokens.some((token) => token.kind === 'html-style')).toBe(false);
+  });
+
+  it('reports missing and empty call argument groups while keeping calls and lossless CST', () => {
+    const missingText = '@main[]\n^foo\n';
+    const missing = parse(missingText);
+    expect(missing.errors).toEqual([
+      { code: 'missing-call-arguments', message: 'missing call argument group', start: 8, end: 12 },
+    ]);
+    expect(missing.symbols.calls[0]!.arguments).toEqual([]);
+    expect(missing.symbols.calls[0]!.parameters).toEqual([]);
+    assertLossless(missingText, missing);
+
+    const emptyText = [
+      '@main[]',
+      '^foo()',
+      '^foo(;)',
+      '^m(first;)',
+      '^m(first; )',
+      '^m( )',
+      '^m(# comment',
+      ')',
+      '^m(;;)',
+      '^m(first;second)',
+      '^m[x]',
+      '^m(x;y)',
+      '^m{x}',
+      '',
+    ].join('\n');
+    const empty = parse(emptyText);
+    const rangeOf = (start: number, end: number) => ({ start, end });
+    const emptyErrors = empty.errors.map((error) => ({
+      code: error.code,
+      message: error.message,
+      start: error.start,
+      end: error.end,
+    }));
+    const lineStart = (needle: string, prefix = '') => emptyText.indexOf(`${prefix}${needle}`) + prefix.length;
+    const offsets = [
+      lineStart('^foo()'),
+      lineStart('^foo(;)'),
+      lineStart('^m(first;)'),
+      lineStart('^m(first; )'),
+      lineStart('^m( )'),
+      lineStart('^m(# comment'),
+      lineStart('^m(;;)'),
+    ];
+    expect(emptyErrors).toEqual([
+      { code: 'empty-call-argument', message: 'empty call argument', ...rangeOf(offsets[0]! + 5, offsets[0]! + 5) },
+      { code: 'empty-call-argument', message: 'empty call argument', ...rangeOf(offsets[1]! + 5, offsets[1]! + 5) },
+      { code: 'empty-call-argument', message: 'empty call argument', ...rangeOf(offsets[1]! + 6, offsets[1]! + 6) },
+      { code: 'empty-call-argument', message: 'empty call argument', ...rangeOf(offsets[2]! + 9, offsets[2]! + 9) },
+      { code: 'empty-call-argument', message: 'empty call argument', ...rangeOf(offsets[3]! + 9, offsets[3]! + 10) },
+      { code: 'empty-call-argument', message: 'empty call argument', ...rangeOf(offsets[4]! + 3, offsets[4]! + 4) },
+      { code: 'empty-call-argument', message: 'empty call argument', ...rangeOf(offsets[5]! + 3, offsets[5]! + 13) },
+      { code: 'empty-call-argument', message: 'empty call argument', ...rangeOf(offsets[6]! + 3, offsets[6]! + 3) },
+      { code: 'empty-call-argument', message: 'empty call argument', ...rangeOf(offsets[6]! + 4, offsets[6]! + 4) },
+      { code: 'empty-call-argument', message: 'empty call argument', ...rangeOf(offsets[6]! + 5, offsets[6]! + 5) },
+    ]);
+    const emptyCalls = empty.symbols.calls;
+    expect(emptyCalls.find((c) => c.methodName === 'foo' && c.arguments[0]!.syntax === 'round')!.parameters).toHaveLength(1);
+    expect(emptyCalls.filter((c) => c.methodName === 'foo')[1]!.parameters).toHaveLength(2);
+    expect(emptyCalls.filter((c) => c.methodName === 'm').slice(-3).every((c) => c.arguments.length === 1)).toBe(true);
+    assertLossless(emptyText, empty);
+
+    const dynamicText = '@main[]\n^self.[$name]\n';
+    const dynamic = parse(dynamicText);
+    expect(dynamic.errors.map((error) => error.code)).toEqual(['missing-call-arguments']);
+    assertLossless(dynamicText, dynamic);
+  });
 });

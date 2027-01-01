@@ -1759,3 +1759,33 @@ describe('untainted-html hot path', () => {
     }
   });
 });
+describe('parser edge hot path', () => {
+  it('parses a representative edge fixture with balanced square } and tag boundaries', () => {
+    const edgeLines = Array.from({ length: 1000 }, (_, i) => `  ^self.collect[value}${i}]`);
+    const text = [
+      '@CLASS',
+      'ParserEdges',
+      '@OPTIONS',
+      'locals',
+      '@collect[aValue]',
+      '  $result[$aValue]',
+      '@run[]',
+      ...edgeLines,
+      '  <script>var s = "</scripture>";</script >',
+      '  <style>.a { content: "</styles>"; }</style/>',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    const result = parse(text, { file: 'parser_edges.p' });
+    expect(result.errors).toEqual([]);
+    expect(result.symbols.calls.filter((call) => call.methodName === 'collect')).toHaveLength(1000);
+    expect(result.tokens.filter((token) => token.kind === 'html-script')).toHaveLength(1);
+    expect(result.tokens.filter((token) => token.kind === 'html-style')).toHaveLength(1);
+    let pos = 0;
+    for (const token of result.tokens) {
+      expect(token.start).toBe(pos);
+      pos = token.end;
+    }
+    expect(pos).toBe(text.length);
+  });
+});

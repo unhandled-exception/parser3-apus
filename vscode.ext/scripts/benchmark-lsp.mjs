@@ -249,6 +249,26 @@ function createSyntheticWorkspace() {
     ].join('\n'),
   );
 
+  const edgeLines = Array.from({ length: 200 }, (_, i) => `  ^self.collect[value}${i}]`);
+  writeFile(
+    root,
+    'src/parser_edges.p',
+    [
+      '@CLASS',
+      'ParserEdges',
+      '@OPTIONS',
+      'locals',
+      '@collect[aValue]',
+      '  $result[$aValue]',
+      '@run[]',
+      ...edgeLines,
+      '  <script>var s = "</scripture>";</script >',
+      '  <style>.a { content: "</styles>"; }</style/>',
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+
   writeFile(
     root,
     'src/commands/bench_command.p',
@@ -292,6 +312,7 @@ function createSyntheticWorkspace() {
     targetPath: path.join(root, 'src/models/auth.p'),
     passThroughPath,
     linkFieldsPath,
+    parserEdgePath: path.join(root, 'src/parser_edges.p'),
     commandTargetPath: path.join(root, 'src/commands/bench_command.p'),
     cleanup: () => fs.rmSync(parent, { recursive: true, force: true }),
     files,
@@ -537,6 +558,17 @@ async function main() {
       },
       1,
     );
+    if (fixture.parserEdgePath) {
+      const parserEdgeText = fs.readFileSync(fixture.parserEdgePath, 'utf8');
+      const parserEdgeResult = await measure(
+        'parse parser edge fixture',
+        () => parse(parserEdgeText, { file: fixture.parserEdgePath }),
+        repeats,
+      );
+      console.log(
+        `parser edge counters: tokens=${parserEdgeResult.tokens.length}, calls=${parserEdgeResult.symbols.calls.length}, errors=${parserEdgeResult.errors.length}`,
+      );
+    }
 
     const diagnostics = await measure(
       'collectDiagnostics(target)',

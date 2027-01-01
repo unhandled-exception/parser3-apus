@@ -1226,18 +1226,19 @@
     },
     "script-block": {
       "name": "meta.embedded.block.script.parser3",
-      "begin": "(<)(script)(?=[\\s>])([^>]*)(>)",
+      "begin": "(?i)(<)(script)(?=[\\s/>])([^>]*)(>)",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.tag.begin.html" },
         "2": { "name": "entity.name.tag.script.html" },
         "3": { "name": "meta.tag.parser3" },
         "4": { "name": "punctuation.definition.tag.end.html" }
       },
-      "end": "(</)(script)(\\s*>?)",
+      "end": "(?i)(</)(script)(?=[\\s/>])([^>]*)(>)",
       "endCaptures": {
         "1": { "name": "punctuation.definition.tag.begin.html" },
         "2": { "name": "entity.name.tag.script.html" },
-        "3": { "name": "punctuation.definition.tag.end.html" }
+        "3": { "name": "meta.tag.parser3" },
+        "4": { "name": "punctuation.definition.tag.end.html" }
       },
       "contentName": "source.js",
       "patterns": [
@@ -1251,7 +1252,7 @@
     },
     "script-open-tag": {
       "name": "meta.tag.parser3",
-      "begin": "(<)(script)(?=[\\s>])",
+      "begin": "(?i)(<)(script)(?=[\\s/>])",
       "end": ">",
       "patterns": [
         { "include": "#escapes" },
@@ -1262,18 +1263,19 @@
     },
     "style-block": {
       "name": "meta.embedded.block.style.parser3",
-      "begin": "(<)(style)(?=[\\s>])([^>]*)(>)",
+      "begin": "(?i)(<)(style)(?=[\\s/>])([^>]*)(>)",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.tag.begin.html" },
         "2": { "name": "entity.name.tag.style.html" },
         "3": { "name": "meta.tag.parser3" },
         "4": { "name": "punctuation.definition.tag.end.html" }
       },
-      "end": "(</)(style)(\\s*>?)",
+      "end": "(?i)(</)(style)(?=[\\s/>])([^>]*)(>)",
       "endCaptures": {
         "1": { "name": "punctuation.definition.tag.begin.html" },
         "2": { "name": "entity.name.tag.style.html" },
-        "3": { "name": "punctuation.definition.tag.end.html" }
+        "3": { "name": "meta.tag.parser3" },
+        "4": { "name": "punctuation.definition.tag.end.html" }
       },
       "contentName": "source.css",
       "patterns": [
