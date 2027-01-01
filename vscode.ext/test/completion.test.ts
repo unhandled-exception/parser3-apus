@@ -435,6 +435,14 @@ describe('completion', () => {
 
   it('completes variables in empty call arguments with dollar insertion', () => {
     const { ws, callArgs, page } = setup();
+    const callText = fs.readFileSync(callArgs, 'utf8');
+    const parsedCallArgs = parse(callText, { file: callArgs });
+    expect(parsedCallArgs.errors.map((error) => error.code)).toEqual([
+      'empty-call-argument',
+      'empty-call-argument',
+      'missing-call-arguments',
+      'missing-call-arguments',
+    ]);
     const expectVariables = (items: ReturnType<typeof getCompletions>) => {
       const labels = items.map((item) => item.label);
       expect(labels).toEqual(
@@ -545,5 +553,42 @@ describe('completion', () => {
     expect(foreachAfterEdit.map((c) => c.label)).toEqual(
       expect.arrayContaining(['fk', 'fv']),
     );
+  });
+  it('allows template directives only outside script and style tag boundaries', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const cases: Array<[string, string, boolean]> = [
+      ['script_boundary', '<script>\n</scripture>\n</script-x>\n#@\n', false],
+      ['script_no_gt', '<script>\n</script\n#@\n', false],
+      ['script_space', '<script>\n</script >\n#@\n', true],
+      ['script_slash', '<script>\n</script/>\n#@\n', true],
+      ['style_boundary', '<style>\n</styles>\n</style-x>\n#@\n', false],
+      ['style_slash', '<style>\n</style/>\n#@\n', true],
+      ['scripture_open', '<scripture>\n#@\n', true],
+      ['script_dash_open', '<script-foo>\n#@\n', true],
+      ['stylesheet_open', '<stylesheet>\n#@\n', true],
+      ['style_dash_open', '<style-foo>\n#@\n', true],
+    ];
+    for (const [name, content] of cases) {
+      write(dir, `views/${name}.pt`, content);
+    }
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    for (const [name, content, allowed] of cases) {
+      const file = path.join(dir, 'views', `${name}.pt`);
+      const items = getCompletions(
+        ws,
+        pathToFileURL(file).href,
+        offsetToPosition(content, content.indexOf('#@') + 2),
+      );
+      const labels = items.map((item) => item.label);
+      if (allowed) {
+        expect(labels, name).toEqual(expect.arrayContaining(['base', 'import']));
+      } else {
+        expect(labels, name).not.toContain('base');
+        expect(labels, name).not.toContain('import');
+      }
+    }
   });
 });

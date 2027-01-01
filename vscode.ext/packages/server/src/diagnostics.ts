@@ -411,7 +411,7 @@ function isInsideDynamicIndex(
   return isInsideDynamicRange(occurrences, text, occurrence.range);
 }
 
-const SCRIPT_STYLE_TAG_RE = /<\s*(\/?)\s*(script|style)\b[^>]*>/gi;
+const SCRIPT_STYLE_TAG_RE = /<\s*(\/?)\s*(script|style)(?=[\s/>])[^>]*>/gi;
 const DYNAMIC_NAME_MARKER_RE = /[.:]\s*[\[($]/g;
 
 function mergeRanges(ranges: Range[]): Range[] {

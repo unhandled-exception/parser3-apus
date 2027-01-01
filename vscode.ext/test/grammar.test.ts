@@ -1263,4 +1263,68 @@ describe('TextMate grammar', () => {
     expect(raw.toLowerCase()).not.toContain('parser3.builtin.sql');
     expect(raw.toLowerCase()).not.toContain('aesencrypt');
   });
+  it('closes script and style blocks only on tag-name boundaries', () => {
+    const lines = tokenizeLines(
+      [
+        '<script>',
+        'var inside = 1;',
+        '</scripture>',
+        'var stillInside = 1;',
+        '</script-x>',
+        'var alsoInside = 1;',
+        '</script >',
+        'var afterScript = 1;',
+        '<style>',
+        '.a { color: red; }',
+        '</styles>',
+        '.b { color: blue; }',
+        '</style-x>',
+        '.c { color: lime; }',
+        '</style/>',
+        '.d { color: green; }',
+        '<scripture>',
+        'var notScript = 1;',
+        '<stylesheet>',
+        '.notStyle { color: black; }',
+      ].join('\n'),
+    );
+    expect(lineHasScope(getLine(lines, 'var inside = 1;'), 'source.js')).toBe(true);
+    expect(lineHasScope(getLine(lines, 'var stillInside = 1;'), 'source.js')).toBe(true);
+    expect(lineHasScope(getLine(lines, 'var alsoInside = 1;'), 'source.js')).toBe(true);
+    expect(lineHasScope(getLine(lines, 'var afterScript = 1;'), 'source.js')).toBe(false);
+    expect(lineHasScope(getLine(lines, '.a { color: red; }'), 'source.css')).toBe(true);
+    expect(lineHasScope(getLine(lines, '.b { color: blue; }'), 'source.css')).toBe(true);
+    expect(lineHasScope(getLine(lines, '.c { color: lime; }'), 'source.css')).toBe(true);
+    expect(lineHasScope(getLine(lines, '.d { color: green; }'), 'source.css')).toBe(false);
+    expect(lineHasScope(getLine(lines, 'var notScript = 1;'), 'source.js')).toBe(false);
+    expect(lineHasScope(getLine(lines, '.notStyle { color: black; }'), 'source.css')).toBe(false);
+
+    const unclosed = tokenizeLines(
+      ['<script>', 'var x = 1;', '</script', 'var y = 2;'].join('\n'),
+    );
+    expect(lineHasScope(getLine(unclosed, 'var y = 2;'), 'source.js')).toBe(true);
+
+    const upper = tokenizeLines(
+      [
+        '<SCRIPT>',
+        'var upperInside = 1;',
+        '</SCRIPTURE>',
+        'var upperStillInside = 1;',
+        '</SCRIPT >',
+        'var afterUpperScript = 1;',
+        '<STYLE>',
+        '.upper { color: red; }',
+        '</STYLES>',
+        '.upperStill { color: blue; }',
+        '</STYLE/>',
+        '.upperAfter { color: green; }',
+      ].join('\n'),
+    );
+    expect(lineHasScope(getLine(upper, 'var upperInside = 1;'), 'source.js')).toBe(true);
+    expect(lineHasScope(getLine(upper, 'var upperStillInside = 1;'), 'source.js')).toBe(true);
+    expect(lineHasScope(getLine(upper, 'var afterUpperScript = 1;'), 'source.js')).toBe(false);
+    expect(lineHasScope(getLine(upper, '.upper { color: red; }'), 'source.css')).toBe(true);
+    expect(lineHasScope(getLine(upper, '.upperStill { color: blue; }'), 'source.css')).toBe(true);
+    expect(lineHasScope(getLine(upper, '.upperAfter { color: green; }'), 'source.css')).toBe(false);
+  });
 });
