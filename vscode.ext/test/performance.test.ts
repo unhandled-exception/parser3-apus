@@ -1084,6 +1084,8 @@ describe('representative workspace quick fixes', () => {
         'locals',
         '@create[]',
         '  $self.sut[^BaseModel::create[]]',
+        '  $self.child[^TargetModel::create[]]',
+        '  $self.a[^BaseModel::create[]]',
         '@collect[aKey;aValue]',
         '## Собирает значения.',
         '  $result[]',
@@ -1095,6 +1097,8 @@ describe('representative workspace quick fixes', () => {
         ...optionCalls,
         ...missingReads,
         '  $aOptions.',
+        '  $.child.',
+        '  $.child.a.',
         '  ^string.base64[$.pad]',
         '  $TargetModel:staticValue[1]',
         '  $result2[$TargetModel:staticValue]',
@@ -1162,6 +1166,26 @@ describe('representative workspace quick fixes', () => {
         offsetToPosition(text, optionCallOffset),
       );
       expect(optionCallCompletion.map((item) => item.label)).toContain('pad');
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+
+      const shortFieldOffset = text.indexOf('$.child.') + '$.child.'.length;
+      const shortFieldCompletion = getCompletions(
+        workspace,
+        pathToFileURL(targetPath).href,
+        offsetToPosition(text, shortFieldOffset),
+      );
+      expect(shortFieldCompletion.map((item) => item.label)).toEqual(
+        expect.arrayContaining(['child', 'a', 'sut']),
+      );
+      const shortChainOffset = text.indexOf('$.child.a.') + '$.child.a.'.length;
+      const shortChainCompletion = getCompletions(
+        workspace,
+        pathToFileURL(targetPath).href,
+        offsetToPosition(text, shortChainOffset),
+      );
+      expect(shortChainCompletion.length).toBeGreaterThan(2100);
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();

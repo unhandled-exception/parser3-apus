@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pathToFileURL } from 'url';
 import { CompletionItemKind } from 'vscode-languageserver/node';
 import { offsetToPosition, parse } from '@parser3-apus/parser';
@@ -337,6 +337,192 @@ describe('completion', () => {
     expect(renderedField).toEqual([]);
     expect(atLineEnd(ws, main, '  ^include[views/page.pt][$.ti]', -1)).toEqual([]);
     expect(atLineEnd(ws, main, '  ^self.router.assign[path.tpl;$.ti]', -1)).toEqual([]);
+  });
+
+  it('completes shorthand $. chains like $self chains with parser name modes', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(dir, 'another.p', '@CLASS\nAnother\n@OPTIONS\nlocals\n@deep[]\n  $result[ok]\n');
+    write(
+      dir,
+      'other.p',
+      [
+        '@USE',
+        'another.p',
+        '@CLASS',
+        'Other',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  $self.a[^Another::create[]]',
+        '  $self.3[^Another::create[]]',
+        '  $self.foo-bar[^Another::create[]]',
+        '  $self.café[^Another::create[]]',
+        '@om[]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const main = write(
+      dir,
+      'main.p',
+      [
+        '@USE',
+        'other.p',
+        '@CLASS',
+        'Main',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  $self.child[^Other::create[]]',
+        '  $self.layout[^Other::create[]]',
+        '  $self.foo-bar[^Other::create[]]',
+        '  $self.café[^Other::create[]]',
+        '  $self.hashValue[^hash::create[]]',
+        '  $self.count[1]',
+        '@consume[aValue;aOptions]',
+        '## aOptions.mode — режим.',
+        '  $result[$aOptions.mode]',
+        '@run[]',
+        '  $.child.',
+        '  $self.child.',
+        '  $.child.a.',
+        '  $self.child.a.',
+        '  $.child.ghost.',
+        '  $self.child.ghost.',
+        '  $.layout.3.',
+        '  $self.layout.3.',
+        '  $.hashValue.3.',
+        '  $self.hashValue.3.',
+        '  $.count.3.',
+        '  $self.count.3.',
+        '  $.foo-bar.',
+        '  $self.foo-bar.',
+        '  $.café.',
+        '  $self.café.',
+        '  ^self.consume($.foo-bar.)',
+        '  $h[$.foo-bar.',
+        '  ^self.consume($h[$.foo-bar.',
+        '  $h[^self.consume($.foo-bar.',
+        '  ^self.consume[1][$.]',
+        '@CLASS',
+        'Second',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  $self.child[^Another::create[]]',
+        '@run[]',
+        '$.child.',
+        '',
+      ].join('\n'),
+    );
+    const linesFile = write(
+      dir,
+      'lines.p',
+      [
+        '@USE',
+        'other.p',
+        '@CLASS',
+        'Lines',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  $self.child[^Other::create[]]',
+        '  $self.layout[^Other::create[]]',
+        '  $self.foo-bar[^Other::create[]]',
+        '@consume[aValue;aOptions]',
+        '## aOptions.mode — режим.',
+        '  $result[$aOptions.mode]',
+        '@run[]',
+        '  $h[$.',
+        '  $.',
+        '  ^self.consume[1][$.]',
+        '  $.foo-bar.($key)',
+        '  $self.foo-bar.($key)',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const text = fs.readFileSync(main, 'utf8');
+    const uri = uriOf(main);
+    const complete = (needle: string, occurrence = 0): string[] => {
+      let index = -1;
+      for (let i = 0; i <= occurrence; i++) {
+        index = text.indexOf(needle, index + 1);
+        if (index < 0) throw new Error(`needle not found: ${needle}`);
+      }
+      return getCompletions(
+        ws,
+        uri,
+        offsetToPosition(text, index + needle.length),
+      ).map((item) => item.label);
+    };
+
+    expect(complete('  $.child.')).toEqual(complete('  $self.child.'));
+    expect(complete('  $.child.')).toEqual(expect.arrayContaining(['3', 'a', 'om']));
+    expect(complete('  $.child.a.')).toEqual(complete('  $self.child.a.'));
+    expect(complete('  $.child.a.')).toEqual(expect.arrayContaining(['deep']));
+    expect(complete('  $.child.ghost.')).toEqual([]);
+    expect(complete('  $self.child.ghost.')).toEqual([]);
+    expect(complete('  $.layout.3.')).toEqual(complete('  $self.layout.3.'));
+    expect(complete('  $.layout.3.')).toEqual(expect.arrayContaining(['deep']));
+    expect(complete('  $.hashValue.3.')).toEqual(complete('  $self.hashValue.3.'));
+    expect(complete('  $.hashValue.3.')).toEqual([]);
+    expect(complete('  $.count.3.')).toEqual(complete('  $self.count.3.'));
+    expect(complete('  $.count.3.')).toEqual([]);
+    expect(complete('  $.foo-bar.')).toEqual(complete('  $self.foo-bar.'));
+    expect(complete('  $.foo-bar.')).toEqual(expect.arrayContaining(['om']));
+    expect(complete('  $.café.')).toEqual(complete('  $self.café.'));
+    expect(complete('  $.café.')).toEqual(expect.arrayContaining(['om']));
+    expect(complete('  ^self.consume($.foo-bar.')).toEqual([]);
+    expect(complete('  $h[$.foo-bar.')).toEqual(complete('  $self.foo-bar.'));
+    expect(complete('  ^self.consume($h[$.foo-bar.')).toEqual(
+      complete('  $self.foo-bar.'),
+    );
+    expect(complete('  $h[^self.consume($.foo-bar.')).toEqual([]);
+    expect(complete('  ^self.consume[1][$.')).toEqual(expect.arrayContaining(['mode']));
+    const lineText = fs.readFileSync(linesFile, 'utf8');
+    const lineEnd = (line: string): string[] => {
+      const marker = `\n${line}\n`;
+      const start = lineText.indexOf(marker);
+      if (start < 0) throw new Error(`line not found: ${line}`);
+      return getCompletions(
+        ws,
+        uriOf(linesFile),
+        offsetToPosition(lineText, start + 1 + line.length),
+      ).map((item) => item.label);
+    };
+    expect(lineEnd('  $h[$.')).toEqual(expect.arrayContaining(['child', 'layout']));
+    expect(lineEnd('  $.')).toEqual(expect.arrayContaining(['child', 'layout']));
+    expect(complete('\n$.child.')).toEqual(['deep']);
+    const beforeOpen = (line: string, prefix: string): string[] => {
+      const index = lineText.indexOf(`\n${line}\n`);
+      if (index < 0) throw new Error(`line not found: ${line}`);
+      return getCompletions(
+        ws,
+        uriOf(linesFile),
+        offsetToPosition(lineText, index + 1 + prefix.length),
+      ).map((item) => item.label);
+    };
+    const otherMembers = complete('  $self.foo-bar.');
+    expect(beforeOpen('  $.foo-bar.($key)', '  $.foo-bar.')).toEqual(otherMembers);
+    expect(beforeOpen('  $self.foo-bar.($key)', '  $self.foo-bar.')).toEqual(
+      otherMembers,
+    );
+    const project = ws.getProjects()[0]!;
+    const resolveSpy = vi.spyOn(project, 'resolveVariablePropertySegment');
+    try {
+      expect(complete('  $.child.a.')).toEqual(expect.arrayContaining(['deep']));
+      const lineStart = text.indexOf('  $.child.a.');
+      const occurrence = resolveSpy.mock.calls
+        .map((call) => call[1] as { rawName: string; range: { start: number } })
+        .find((candidate) => candidate.rawName === 'self' && candidate.range.start === lineStart + 2);
+      expect(occurrence).toBeDefined();
+    } finally {
+      resolveSpy.mockRestore();
+    }
   });
 
   it('completes PF2 core chains and methods from the model fixture', async () => {
