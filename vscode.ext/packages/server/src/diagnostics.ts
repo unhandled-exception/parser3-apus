@@ -1,5 +1,6 @@
 import {
   CLASS_OPTIONS,
+  CallParameter,
   CallSite,
   ClassDeclaration,
   MethodDeclaration,
@@ -33,6 +34,7 @@ import { methodDocArgsDiagnostics } from './method-doc-args';
 import {
   isRenderHashArgument,
   literalHashOptionKeys,
+  localHashStateOffset,
   parameterOptionEntries,
   parseSimpleVariableName,
   COMMENTED_OPTION_HANDLER_REASON,
@@ -1623,6 +1625,15 @@ function optionKeyDiagnostics(
     }
     return project.getCallReceiverClasses(file, call);
   };
+  const parameterEntriesCache = new Map<CallParameter, ReturnType<typeof parameterOptionEntries>>();
+  const optionEntriesFor = (parameter: CallParameter) => {
+    let entries = parameterEntriesCache.get(parameter);
+    if (!entries) {
+      entries = parameterOptionEntries(file, parameter);
+      parameterEntriesCache.set(parameter, entries);
+    }
+    return entries;
+  };
   for (const call of parsed.symbols.calls) {
     if (call.callSyntax !== 'method' && call.callSyntax !== 'static') continue;
     const receiverClasses = receiverClassesFor(call);
@@ -1633,7 +1644,7 @@ function optionKeyDiagnostics(
     );
     if (dataIndex === undefined && !isOrderCall) continue;
     for (const parameter of call.parameters) {
-      for (const entry of parameterOptionEntries(file, parameter)) {
+      for (const entry of optionEntriesFor(parameter)) {
         if (dataIndex !== undefined && parameter.index >= dataIndex) {
           compareOptionKey(
             project,
@@ -1731,10 +1742,11 @@ function optionKeyDiagnostics(
       byOffset = new Map();
       localKeysByMethod.set(method, byOffset);
     }
-    let keys = byOffset.get(offset);
+    const stateOffset = localHashStateOffset(file, method, offset);
+    let keys = byOffset.get(stateOffset);
     if (!keys) {
-      keys = resolveLocalVariableHashKeys(project, file, method, offset);
-      byOffset.set(offset, keys);
+      keys = resolveLocalVariableHashKeys(project, file, method, stateOffset);
+      byOffset.set(stateOffset, keys);
     }
     return keys;
   };
@@ -1786,14 +1798,11 @@ function optionKeyDiagnostics(
     variableCallsCache.set(method, byVariable);
     return byVariable;
   };
-  const acceptedVariableKeysCache = new Map<
-    MethodDeclaration,
-    Map<string, { keys: Set<string>; uncontracted: boolean }>
-  >();
+  const acceptedVariableKeysCache = new Map<MethodDeclaration, Map<string, Set<string>>>();
   const acceptedVariableKeys = (
     method: MethodDeclaration,
     variableName: string,
-  ): { keys: Set<string>; uncontracted: boolean } => {
+  ): Set<string> => {
     let byVariable = acceptedVariableKeysCache.get(method);
     if (!byVariable) {
       byVariable = new Map();
@@ -1801,7 +1810,7 @@ function optionKeyDiagnostics(
     }
     const cached = byVariable.get(variableName);
     if (cached) return cached;
-    const accepted = { keys: new Set<string>(), uncontracted: false };
+    const accepted = new Set<string>();
     const variableCalls = variableCallsFor(method).get(variableName) ?? [];
     for (const { call: candidateCall, argIndex } of variableCalls) {
       const candidateModel = callOptionModel(candidateCall, argIndex);
@@ -1810,10 +1819,9 @@ function optionKeyDiagnostics(
         candidateModel.options.open ||
         !candidateModel.explicitContract
       ) {
-        accepted.uncontracted = true;
         continue;
       }
-      for (const key of candidateModel.options.keys.keys()) accepted.keys.add(key);
+      for (const key of candidateModel.options.keys.keys()) accepted.add(key);
     }
     byVariable.set(variableName, accepted);
     return accepted;
@@ -1827,7 +1835,7 @@ function optionKeyDiagnostics(
       const argumentText = text.slice(range.start, range.end).trim();
       const parameter = call.parameters[argIndex];
       const literalKeys = parameter
-        ? parameterOptionEntries(file, parameter).map((entry) => ({
+        ? optionEntriesFor(parameter).map((entry) => ({
             key: entry.key,
             range: entry.keyRange,
           }))
@@ -1882,14 +1890,25 @@ function optionKeyDiagnostics(
         source = localKeysAt(method, call.range.start).get(variableName);
       }
       if (!source || source.open) continue;
+      const openedByPriorCall = (variableCallsFor(method).get(variableName) ?? []).some(
+        (prior) => {
+          if (prior.call.range.start >= call.range.start) return false;
+          const priorModel = callOptionModel(prior.call, prior.argIndex);
+          return (
+            !priorModel.applicable ||
+            !priorModel.explicitContract ||
+            priorModel.options.open
+          );
+        },
+      );
+      if (openedByPriorCall) continue;
       const candidates = [...source.literalKeys]
         .filter((key) => !source.consumedKeys.has(key) && !allowedSet.has(key))
         .sort();
       if (candidates.length === 0) continue;
       const accepted = acceptedVariableKeys(method, variableName);
-      if (accepted.uncontracted) continue;
       for (const key of candidates) {
-        if (accepted.keys.has(key)) continue;
+        if (accepted.has(key)) continue;
         const suggestion = suggestOptionKey(key, allowed);
         items.push({
           range,

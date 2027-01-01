@@ -626,7 +626,7 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(diagnostics[1]?.message).toContain('Метод @method не принимает опцию «aOptions.badUnread»');
   });
 
-  it('skips local key checks when another recipient has no explicit contract', () => {
+  it('checks local keys before an unknown recipient and opens the set after it', () => {
     const dir = tmpDir();
     const cfg = tmpDir();
     write(
@@ -673,6 +673,8 @@ describe('option-key diagnostics for call option arguments', () => {
         '  $lUnknown[$.allowed(1) $.extraForUnknown(2)]',
         '  ^Helper:documented[$lUnknown]',
         '  ^unknown:helper[$lUnknown]',
+        '  ^Helper:documented[$lOther]',
+        '  ^Helper:documented[$lUnknown]',
         '  $result[ok]',
         '',
       ].join('\n'),
@@ -681,12 +683,18 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     const diagnostics = diagnose(ws, caller);
-    expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 10]);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 10, 12, 15]);
     expect(diagnostics[0]?.message).toBe(
       'Метод @documented не принимает опцию «aOptions.extraForUndocumented»; допустимые опции: aOptions.allowed',
     );
     expect(diagnostics[1]?.message).toBe(
       'Метод @undocumented не принимает опцию «aOptions.extraForUndocumented»; допустимые опции: aOptions.known',
+    );
+    expect(diagnostics[2]?.message).toBe(
+      'Метод @documented не принимает опцию «aOptions.extraForPlain»; допустимые опции: aOptions.allowed',
+    );
+    expect(diagnostics[3]?.message).toBe(
+      'Метод @documented не принимает опцию «aOptions.extraForUnknown»; допустимые опции: aOptions.allowed',
     );
   });
 
@@ -1074,6 +1082,10 @@ describe('option-key comments and local hash ordering', () => {
         '    $.limit(1)',
         '  ]',
         '  ^Target:method[$.limit(1) $.bogusFallback]',
+        '  ^Target:method[$.limt(1) ^foo[$.inner(2)]]',
+        '  $lExpr[$.limit(# $.commentBogus(6)',
+        '1)]',
+        '  ^Target:method[$lExpr]',
         '  $result[ok]',
         '',
       ].join('\n'),
@@ -1082,9 +1094,139 @@ describe('option-key comments and local hash ordering', () => {
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     const diagnostics = diagnose(ws, caller);
-    expect(diagnostics.map((item) => item.message)).toEqual([
+    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics[0]?.message).toBe(
       'Метод @method не принимает опцию «aOptions.bogusFallback»; допустимые опции: aOptions.a, aOptions.limit',
+    );
+    expect(diagnostics[1]?.message).toContain('«aOptions.limt»');
+    expect(diagnostics[1]?.message).toContain('; возможно, имелось в виду «aOptions.limit»');
+  });
+
+  it('keeps indented hash lines as real keys according to Parser3 tokens', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.limit — лимит.',
+        '  $aOptions.limit',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Target:method[',
+        '    # $.indentedKey(1)',
+        '    $.limit(1)',
+        '  ]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('«aOptions.indentedKey»');
+  });
+
+  it('opens local hash checks after unknown or open recipients and keeps earlier warnings', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+        '@openMethod[aOptions]',
+        '## aOptions.known — известная опция.',
+        '  $self._saved[$aOptions]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@unknownAfter[]',
+        '  $l[$.b(1)]',
+        '  ^Target:methodAC[$l]',
+        '  $l.c[2]',
+        '  ^unknown:receiver[$l]',
+        '  $result[ok]',
+        '',
+        '@unknownBefore[]',
+        '  $l[$.b(1)]',
+        '  ^unknown:receiver[$l]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@openBefore[]',
+        '  $l[$.b(1)]',
+        '  ^Target:openMethod[$l]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@openAfter[]',
+        '  $l[$.b(1)]',
+        '  ^Target:methodAC[$l]',
+        '  ^Target:openMethod[$l]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    const callLines = fs
+      .readFileSync(caller, 'utf8')
+      .split('\n')
+      .map((line, index) => (line === '  ^Target:methodAC[$l]' ? index : -1))
+      .filter((index) => index >= 0);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([
+      callLines[0],
+      callLines[3],
     ]);
+    expect(diagnostics.every((item) => item.message.includes('«aOptions.b»'))).toBe(true);
   });
 
   it('checks local hash literal keys by call offset and keeps method-wide accepted keys', () => {
@@ -1171,6 +1313,12 @@ describe('option-key comments and local hash ordering', () => {
         '@dynamic[]',
         '  $l[$.a(1)]',
         '  $l.$key[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@dynamicRead[]',
+        '  $l[$.a(1)]',
+        '  $target[$l.$key]',
         '  ^Target:methodAC[$l]',
         '  $result[ok]',
         '',
