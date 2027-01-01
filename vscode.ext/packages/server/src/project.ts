@@ -2963,6 +2963,20 @@ export class ProjectIndex {
     );
   }
 
+  private exportedFieldBinding(
+    className: string,
+    fieldName: string,
+    binding: { file: IndexedFile; range: Range; variableName?: string },
+  ): ExportedFieldBinding {
+    return {
+      file: binding.file,
+      range: binding.range,
+      className,
+      fieldName,
+      ...(binding.variableName ? { variableName: binding.variableName } : {}),
+    };
+  }
+
   private collectExportedFieldBindings(
     className: string,
   ): Map<string, ExportedFieldBinding> {
@@ -2973,11 +2987,7 @@ export class ProjectIndex {
       visited.add(cls);
       for (const [name, binding] of this.exportedFieldsByClass.get(cls) ?? []) {
         if (!fields.has(name)) {
-          fields.set(name, {
-            ...binding,
-            className: cls,
-            fieldName: name,
-          });
+          fields.set(name, this.exportedFieldBinding(cls, name, binding));
         }
       }
       for (const base of this.baseByClass.get(cls) ?? []) visit(base);
@@ -2996,7 +3006,7 @@ export class ProjectIndex {
     fieldName: string,
   ): ExportedFieldBinding | undefined {
     const binding = this.exportedFieldsByClass.get(className)?.get(fieldName);
-    return binding ? { ...binding, className, fieldName } : undefined;
+    return binding ? this.exportedFieldBinding(className, fieldName, binding) : undefined;
   }
 
   getExportedFields(className: string): string[] {
@@ -3563,13 +3573,7 @@ export class ProjectIndex {
       const exported = this.exportedFieldsByClass.get(cls)?.get(fieldName);
       if (exported) {
         ownerClassName ??= cls;
-        exportedFields.push({
-          file: exported.file,
-          range: exported.range,
-          className: cls,
-          fieldName,
-          ...(exported.variableName ? { variableName: exported.variableName } : {}),
-        });
+        exportedFields.push(this.exportedFieldBinding(cls, fieldName, exported));
       }
     }
     return {

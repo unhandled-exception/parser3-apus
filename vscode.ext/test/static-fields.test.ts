@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Range, TextEdit } from 'vscode-languageserver/node';
 import { offsetToPosition, parse, positionToOffset } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
 import {
@@ -81,6 +82,44 @@ function hoverText(
   const hover = getHover(ws, uriOf(file), posOf(file, needle, occurrence, delta));
   if (!hover) return undefined;
   return typeof hover.contents === 'string' ? hover.contents : hover.contents.value;
+}
+
+function requireRenameChanges(
+  result: ReturnType<typeof getRenameEdits>,
+): Record<string, TextEdit[]> {
+  expect('error' in result).toBe(false);
+  if ('error' in result) throw new Error(result.error);
+  return result.edit.changes ?? {};
+}
+
+function rangeText(text: string, range: Range): string {
+  return text.slice(
+    positionToOffset(text, range.start),
+    positionToOffset(text, range.end),
+  );
+}
+
+function applyRenameResult(
+  ws: WorkspaceManager,
+  result: ReturnType<typeof getRenameEdits>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [uri, edits] of Object.entries(requireRenameChanges(result))) {
+    const target = ws.findFileByUri(uri)!;
+    let text = target.text;
+    const sorted = [...edits].sort(
+      (left, right) =>
+        positionToOffset(text, right.range.start) -
+        positionToOffset(text, left.range.start),
+    );
+    for (const edit of sorted) {
+      const start = positionToOffset(text, edit.range.start);
+      const end = positionToOffset(text, edit.range.end);
+      text = `${text.slice(0, start)}${edit.newText}${text.slice(end)}`;
+    }
+    out.set(uri, text);
+  }
+  return out;
 }
 
 function completionLabels(
@@ -1118,36 +1157,10 @@ describe('static fields', () => {
     const userText = fs.readFileSync(userFile, 'utf8');
     const tenantOffset = userText.indexOf('$self.host.tenant') + '$self.host.'.length;
     const tenantPosition = offsetToPosition(userText, tenantOffset);
-    const applyRename = (
-      result: ReturnType<typeof getRenameEdits>,
-    ): Map<string, string> => {
-      expect('error' in result).toBe(false);
-      if ('error' in result) return new Map();
-      const out = new Map<string, string>();
-      for (const [uri, edits] of Object.entries(result.edit.changes ?? {})) {
-        const target = ws.findFileByUri(uri)!;
-        let text = target.text;
-        const sorted = [...edits].sort(
-          (a, b) =>
-            positionToOffset(text, b.range.start) -
-            positionToOffset(text, a.range.start),
-        );
-        for (const edit of sorted) {
-          const start = positionToOffset(text, edit.range.start);
-          const end = positionToOffset(text, edit.range.end);
-          text = `${text.slice(0, start)}${edit.newText}${text.slice(end)}`;
-        }
-        out.set(uri, text);
-      }
-      return out;
-    };
-    const editedTexts = (result: ReturnType<typeof getRenameEdits>) => {
-      expect('error' in result).toBe(false);
-      if ('error' in result) return [];
-      return Object.values(result.edit.changes ?? {})
+    const editedTexts = (result: ReturnType<typeof getRenameEdits>) =>
+      Object.values(requireRenameChanges(result))
         .flat()
         .map((edit) => edit.newText);
-    };
 
     expect(getPrepareRename(ws, userUri, tenantPosition)).toEqual({
       range: {
@@ -1161,13 +1174,10 @@ describe('static fields', () => {
     expect(renamed.edit.changes?.[mixinUri]).toHaveLength(1);
     expect(renamed.edit.changes?.[userUri]).toHaveLength(2);
     const userEdits = (renamed.edit.changes?.[userUri] ?? []).map((edit) =>
-      userText.slice(
-        positionToOffset(userText, edit.range.start),
-        positionToOffset(userText, edit.range.end),
-      ),
+      rangeText(userText, edit.range),
     );
     expect(userEdits).toEqual(['tenant', 'tenant']);
-    const applied = applyRename(renamed);
+    const applied = applyRenameResult(ws, renamed);
     expect(applied.get(mixinUri)).toContain('$.exportFields[$.renamed[secret]]');
     expect(applied.get(userUri)).toContain('$self.host.renamed');
     expect(applied.get(userUri)).toContain('$Host:renamed');
@@ -1188,7 +1198,7 @@ describe('static fields', () => {
       'renamedStatic',
       'renamedStatic',
     ]);
-    const staticApplied = applyRename(staticRenamed);
+    const staticApplied = applyRenameResult(ws, staticRenamed);
     expect(staticApplied.get(mixinUri)).toContain('$.exportFields[$.renamedStatic[secret]]');
     expect(staticApplied.get(userUri)).toContain('$self.host.renamedStatic');
     expect(staticApplied.get(userUri)).toContain('$Host:renamedStatic');
@@ -1249,18 +1259,10 @@ describe('static fields', () => {
     const text = fs.readFileSync(file, 'utf8');
     const lines = text.split('\n');
     const lineNumberAt = (index: number) => text.slice(0, index).split('\n').length - 1;
-    const renameEdits = (result: ReturnType<typeof getRenameEdits>) => {
-      expect('error' in result).toBe(false);
-      if ('error' in result) return [];
-      return Object.values(result.edit.changes ?? {}).flat();
-    };
+    const renameEdits = (result: ReturnType<typeof getRenameEdits>) =>
+      Object.values(requireRenameChanges(result)).flat();
     const editedNames = (result: ReturnType<typeof getRenameEdits>) =>
-      renameEdits(result).map((edit) =>
-        text.slice(
-          positionToOffset(text, edit.range.start),
-          positionToOffset(text, edit.range.end),
-        ),
-      );
+      renameEdits(result).map((edit) => rangeText(text, edit.range));
     const editedLineTexts = (result: ReturnType<typeof getRenameEdits>) =>
       renameEdits(result).map((edit) => lines[edit.range.start.line]);
 

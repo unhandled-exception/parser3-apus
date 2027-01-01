@@ -57,7 +57,14 @@ type RenameDetection =
       placeholder: string;
       className: string;
       fieldName: string;
-      exported?: boolean;
+    }
+  | {
+      kind: 'exported-field';
+      file: IndexedFile;
+      range: Range;
+      placeholder: string;
+      className: string;
+      fieldName: string;
     }
   | {
       kind: 'property';
@@ -178,13 +185,12 @@ function exportedFieldDetection(
   target: Pick<ExportedFieldBinding, 'className' | 'fieldName'>,
 ): RenameDetection {
   return {
-    kind: 'field',
+    kind: 'exported-field',
     file,
     range,
     placeholder: target.fieldName,
     className: target.className,
     fieldName: target.fieldName,
-    exported: true,
   };
 }
 
@@ -396,16 +402,7 @@ function detectRename(
         };
       }
       if (resolution.exportedFields.length > 0) {
-        const target = resolution.exportedFields[0]!;
-        return {
-          kind: 'field',
-          file,
-          range,
-          placeholder: target.fieldName,
-          className: target.className,
-          fieldName: target.fieldName,
-          exported: true,
-        };
+        return exportedFieldDetection(file, range, resolution.exportedFields[0]!);
       }
     }
     if (resolution.methods.length > 0) {
@@ -1451,7 +1448,7 @@ export function getRenameEdits(
     }
     return renameEdit(collectLocalEdits(detection, newName, isCancelled), isCancelled);
   }
-  if (detection.kind === 'field') {
+  if (detection.kind === 'field' || detection.kind === 'exported-field') {
     const index = buildVariableIndex(project, isCancelled);
     if (!index) return cancelledRename();
     const family = classFamily(project, [detection.className], isCancelled);
@@ -1467,7 +1464,7 @@ export function getRenameEdits(
         detection.className,
         detection.fieldName,
         newName,
-        detection.exported === true,
+        detection.kind === 'exported-field',
         isCancelled,
       ),
       isCancelled,

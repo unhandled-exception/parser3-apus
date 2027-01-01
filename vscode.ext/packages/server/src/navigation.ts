@@ -6,6 +6,7 @@ import {
   positionToOffset,
 } from '@parser3-apus/parser';
 import {
+  ChainModuleBinding,
   IndexedFile,
   ProjectIndex,
   StaticFieldTarget,
@@ -173,7 +174,7 @@ function classDefPathReferences(
 
 function moduleBindingReferences(
   project: ProjectIndex,
-  target: NonNullable<ReturnType<ProjectIndex['findModuleBinding']>>,
+  target: ChainModuleBinding,
   includeDeclaration: boolean,
   isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
