@@ -5,7 +5,6 @@ import {
   CodeActionKind,
   Diagnostic,
   DidChangeTextDocumentParams,
-  DidChangeWorkspaceFoldersParams,
   ErrorCodes,
   InitializeParams,
   InitializeResult,
@@ -52,7 +51,7 @@ import {
   WorkspaceLintFileResult,
   WorkspaceLintResult,
 } from './lint-workspace';
-import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
+import { IndexedFile, ProjectIndex, WorkspaceManager, canonicalPath } from './project';
 import { computeLocalSemanticTokens, computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
 import { relativePathInside } from './util';
@@ -130,6 +129,23 @@ function sameDiagnostics(a: Diagnostic[], b: Diagnostic[]): boolean {
   return true;
 }
 
+function normalizeRoots(paths: Array<string | undefined>): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of paths) {
+    if (!raw) continue;
+    const canonical = canonicalPath(raw);
+    if (seen.has(canonical)) continue;
+    seen.add(canonical);
+    result.push(canonical);
+  }
+  return result;
+}
+
+function sameRoots(left: string[], right: string[]): boolean {
+  return left.length === right.length && left.every((root, index) => root === right[index]);
+}
+
 function rootPathsFromInitialize(params: InitializeParams): string[] {
   const roots: string[] = [];
   if (params.workspaceFolders && params.workspaceFolders.length > 0) {
@@ -143,7 +159,7 @@ function rootPathsFromInitialize(params: InitializeParams): string[] {
   } else if (params.rootPath) {
     roots.push(params.rootPath);
   }
-  return roots;
+  return normalizeRoots(roots);
 }
 
 export async function startServer(options: ServerOptions = {}): Promise<void> {
@@ -185,6 +201,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let workspaceSettled = false;
   let workspaceBusy = false;
   let workspaceReady: Promise<void> = Promise.resolve();
+  let clientSupportsWorkspaceFolders = false;
+  let workspaceFoldersSubscribed = false;
+  let suppressCatalogWorkspaceTask = false;
   const runWorkspaceTask = <T>(task: () => Promise<T>): Promise<T> => {
     const execute = async (): Promise<T> => {
       workspaceBusy = true;
@@ -227,7 +246,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!workspace) {
       workspace = await WorkspaceManager.create(roots, manager.getSnapshot(), () => shuttingDown);
     } else {
-      await workspace.setRootsAsync(roots, () => shuttingDown);
+      await workspace.setRootsAsync(
+        roots,
+        () => shuttingDown,
+        (root) => manager.getSnapshotForRoot(root),
+      );
     }
     await workspace.updateSnapshotsAsync(
       (root) => manager.getSnapshotForRoot(root),
@@ -705,7 +728,64 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
   };
 
+  const applyWorkspaceFoldersChange = async (event: {
+    added: Array<{ uri: string }>;
+    removed: Array<{ uri: string }>;
+  }): Promise<void> => {
+    const removed = new Set(
+      event.removed
+        .map((folder) => uriToWorkspacePath(folder.uri))
+        .filter((entry): entry is string => entry !== undefined)
+        .map((entry) => canonicalPath(entry)),
+    );
+    const added = event.added
+      .map((folder) => uriToWorkspacePath(folder.uri))
+      .filter((entry): entry is string => entry !== undefined);
+    const nextRoots = normalizeRoots([
+      ...roots.filter((root) => !removed.has(root)),
+      ...added,
+    ]);
+    if (sameRoots(nextRoots, roots)) return;
+    roots = nextRoots;
+    markMetadataDirty();
+    const version = workspaceMutationVersion;
+    const manager = catalogManager;
+    let catalogErrors: Array<{ file: string; pointer: string; message: string }> = [];
+    if (manager) {
+      suppressCatalogWorkspaceTask = true;
+      try {
+        manager.setProjectRoots(roots);
+        catalogErrors = manager.getErrors();
+      } finally {
+        suppressCatalogWorkspaceTask = false;
+      }
+    }
+    try {
+      await runWorkspaceTask(async () => {
+        await rebuildWorkspaceNow();
+        if (options.watch !== false) installFileWatchers();
+        if (catalogErrors.length > 0) {
+          for (const err of catalogErrors) output('warn', `${err.file}${err.pointer}: ${err.message}`);
+        } else {
+          output('info', 'catalog reloaded');
+        }
+      });
+    } catch (err) {
+      output('warn', `workspace folder update failed: ${(err as Error).message}`);
+      return;
+    }
+    if (shuttingDown) return;
+    if (workspaceMutationVersion === version) metadataDirty = false;
+    workspaceSettled = true;
+    refreshSemanticTokens();
+    republishAllDiagnostics();
+    pruneWorkspaceScanDiagnostics();
+  };
+
   connection.onInitialize(async (params: InitializeParams): Promise<InitializeResult> => {
+    clientSupportsWorkspaceFolders = Boolean(
+      params.capabilities.workspace?.workspaceFolders,
+    );
     roots = rootPathsFromInitialize(params);
     diagnosticRules = parseDiagnosticRuleSettings(params.initializationOptions);
     methodDocMarkerClassPrefixes = parseMethodDocMarkerClassPrefixes(
@@ -748,6 +828,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         output('warn', `workspace initialization failed: ${(err as Error).message}`);
       });
     catalogManager.subscribe((_snapshot, errors) => {
+      if (suppressCatalogWorkspaceTask) return;
       markMetadataDirty();
       const version = workspaceMutationVersion;
       void runWorkspaceTask(async () => {
@@ -822,6 +903,17 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onInitialized(() => {
     output('info', 'Parser3 APUS language server initialized');
+    if (!clientSupportsWorkspaceFolders || workspaceFoldersSubscribed) return;
+    try {
+      connection.workspace.onDidChangeWorkspaceFolders((event) => {
+        void applyWorkspaceFoldersChange(event).catch((err) => {
+          output('warn', `workspace folder update failed: ${(err as Error).message}`);
+        });
+      });
+      workspaceFoldersSubscribed = true;
+    } catch {
+      // Клиент не поддерживает уведомления об изменении workspace folders.
+    }
   });
 
   const isIgnoredDocument = (uri: string): boolean => {
@@ -861,30 +953,6 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       }
     }
   });
-
-  connection.onNotification(
-    'workspace/didChangeWorkspaceFolders',
-    async (params: DidChangeWorkspaceFoldersParams) => {
-      const added = params.event.added.map((f) => uriToWorkspacePath(f.uri) ?? '');
-      const removed = new Set(
-        params.event.removed.map((f) => uriToWorkspacePath(f.uri) ?? ''),
-      );
-      roots = roots.filter((r) => !removed.has(r)).concat(added.filter(Boolean));
-      markMetadataDirty();
-      const version = workspaceMutationVersion;
-      await runWorkspaceTask(async () => {
-        catalogManager?.setProjectRoots(roots);
-        await rebuildWorkspaceNow();
-      });
-      if (shuttingDown) return;
-      if (workspaceMutationVersion === version) metadataDirty = false;
-      workspaceSettled = true;
-      if (options.watch !== false) installFileWatchers();
-      refreshSemanticTokens();
-      republishAllDiagnostics();
-      pruneWorkspaceScanDiagnostics();
-    },
-  );
 
   connection.onDidOpenTextDocument((params) => {
     const doc = params.textDocument;

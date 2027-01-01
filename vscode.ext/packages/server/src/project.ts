@@ -387,7 +387,7 @@ function toUri(filePath: string): string {
   return pathToFileURL(filePath).href;
 }
 
-function canonicalPath(filePath: string): string {
+export function canonicalPath(filePath: string): string {
   const resolved = path.resolve(filePath);
   try {
     return fs.realpathSync.native(resolved);
@@ -8034,13 +8034,19 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
-  async setRootsAsync(roots: string[], isCancelled?: CancellationCheck): Promise<void> {
+  async setRootsAsync(
+    roots: string[],
+    isCancelled?: CancellationCheck,
+    getSnapshot?: (root: string) => NormalizedSnapshot,
+  ): Promise<void> {
     const existing = new Map(this.projects.map((p) => [p.root, p]));
     const next: ProjectIndex[] = [];
     for (const root of roots) {
       if (!root) continue;
       const canonical = canonicalPath(root);
-      const found = existing.get(canonical) ?? new ProjectIndex(canonical, this.snapshot);
+      const found =
+        existing.get(canonical) ??
+        new ProjectIndex(canonical, getSnapshot ? getSnapshot(canonical) : this.snapshot);
       if (!existing.has(canonical)) await found.initializeAsync(isCancelled);
       next.push(found);
     }
