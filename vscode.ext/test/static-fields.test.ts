@@ -1430,11 +1430,118 @@ describe('static fields', () => {
       lineNumberAt(otherUsage),
     );
 
+    const refSummary = (locations: ReturnType<typeof getReferences>) =>
+      locations
+        .map((location) => {
+          const target = ws.findFileByUri(location.uri)!;
+          return `${location.uri === uri ? 'hosts.p' : path.basename(target.path)}:${location.range.start.line}:${rangeText(target.text, location.range)}`;
+        })
+        .sort();
+    const baseStaticPosition = offsetToPosition(
+      text,
+      text.indexOf('$BaseHost:baseField', text.indexOf('@CLASS\nBaseHost')) +
+        '$BaseHost:'.length +
+        1,
+    );
+    const baseRefs = refSummary(getReferences(ws, uri, baseStaticPosition, true));
+    expect(baseRefs).toEqual(
+      [
+        `hosts.p:${baseDeclaration}:$.baseField`,
+        `hosts.p:${baseStaticUsage}:baseField`,
+        `hosts.p:${inheritedUsageLine}:baseField`,
+      ].sort(),
+    );
+    expect(
+      refSummary(getReferences(ws, uri, inheritedPosition, true)),
+    ).toEqual(baseRefs);
+    const overrideStaticPosition = offsetToPosition(
+      text,
+      text.indexOf('$OverrideHost:baseField', overrideStart) +
+        '$OverrideHost:'.length +
+        1,
+    );
+    const overrideRefs = refSummary(
+      getReferences(ws, uri, overrideStaticPosition, true),
+    );
+    expect(overrideRefs).toEqual(
+      [
+        `hosts.p:${overrideDeclaration}:$.baseField`,
+        `hosts.p:${overrideStaticLine}:baseField`,
+        `hosts.p:${overrideUsageLine}:baseField`,
+      ].sort(),
+    );
+    // References показывают выигравший binding override, а rename по r3/r4
+    // дополнительно обновляет одноимённые объявления предков.
+    expect(
+      refSummary(
+        getReferences(
+          ws,
+          uri,
+          offsetToPosition(text, overrideUsage + '$self.'.length),
+          true,
+        ),
+      ),
+    ).toEqual(overrideRefs);
+
     for (const name of ['shared', 'run', 'linked', 'plain', 'staticThing']) {
       expect(getRenameEdits(ws, uri, inheritedPosition, name)).toMatchObject({
         error: expect.any(String),
       });
     }
+  });
+
+  it('keeps explicit @GET_ property priority over exported field in references', () => {
+    const { ws, paths } = setupProject({
+      'host.p': [
+        '@CLASS',
+        'Host',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.field[secret]]]',
+        '  $self.secret[1]',
+        '',
+        '@GET_field[]',
+        '  $result[1]',
+        '',
+        '@run[]',
+        '  $result[$self.field]',
+        '  $result2[$Host:field]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['host.p']!;
+    const text = fs.readFileSync(file, 'utf8');
+    const uri = uriOf(file);
+    const summary = (locations: ReturnType<typeof getReferences>) =>
+      locations
+        .map((location) => {
+          const target = ws.findFileByUri(location.uri)!;
+          return `${location.range.start.line}:${rangeText(target.text, location.range)}`;
+        })
+        .sort();
+    const staticPosition = offsetToPosition(
+      text,
+      text.indexOf('$Host:field') + '$Host:'.length + 1,
+    );
+    const selfUsageLine = offsetToPosition(
+      text,
+      text.indexOf('$self.field'),
+    ).line;
+    const staticUsageLine = offsetToPosition(
+      text,
+      text.indexOf('$Host:field'),
+    ).line;
+    const getterLine = offsetToPosition(text, text.indexOf('@GET_field')).line;
+    expect(summary(getReferences(ws, uri, staticPosition, true))).toEqual(
+      [
+        `${getterLine}:GET_field`,
+        `${selfUsageLine}:field`,
+        `${staticUsageLine}:field`,
+      ].sort(),
+    );
   });
 
   it('renames exported field with static assignment from static access', () => {

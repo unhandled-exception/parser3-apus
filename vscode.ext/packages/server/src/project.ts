@@ -352,6 +352,22 @@ export interface StaticFieldOccurrenceHit {
   segmentIndex?: number;
 }
 
+export function exportedFieldResolution(
+  fields: ExportedFieldBinding[],
+): ChainSegmentResolution {
+  return {
+    ...emptySegmentResolution(),
+    exportedFields: fields,
+  };
+}
+
+export function exportedFieldWinner(
+  target: StaticFieldTarget | undefined,
+): ExportedFieldBinding | undefined {
+  if (target?.origin !== 'project') return undefined;
+  return target.exportedFields[0];
+}
+
 export function staticFieldPropertyResolution(
   target: StaticFieldTarget,
 ): ChainSegmentResolution {
@@ -360,7 +376,7 @@ export function staticFieldPropertyResolution(
     modules: [],
     getters: target.getters,
     setters: target.setters,
-    exportedFields: target.exportedFields,
+    exportedFields: [],
     fields: [],
     unresolvedFields: [],
     hashKeys: [],
@@ -388,7 +404,7 @@ type OptionTypeMap = Map<string, StaticValue[] | null>;
 type ConstructorArgOptions = Map<number, OptionTypeMap | null>;
 type PendingFieldTypeMap = Map<string, Map<string, StaticValue[] | null>>;
 
-function emptySegmentResolution(): ChainSegmentResolution {
+export function emptySegmentResolution(): ChainSegmentResolution {
   return {
     core: false,
     modules: [],
@@ -759,6 +775,8 @@ export class ProjectIndex {
     string,
     Map<string, { file: IndexedFile; range: Range; variableName?: string }>
   >();
+  private exportedFieldDeclarationIndex = new Map<string, ExportedFieldBinding[]>();
+  private exportedFieldDeclarationIndexReady = false;
   private fieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
   private staticAssignmentsByClass = new Map<string, Map<string, StaticFieldAssignment[]>>();
   private staticFieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
@@ -2441,6 +2459,8 @@ export class ProjectIndex {
     this.mixinsByClass.clear();
     this.modulesByClass.clear();
     this.exportedFieldsByClass.clear();
+    this.exportedFieldDeclarationIndex.clear();
+    this.exportedFieldDeclarationIndexReady = false;
     this.fieldTypesByClass.clear();
     this.staticAssignmentsByClass.clear();
     this.staticFieldTypesByClass.clear();
@@ -3018,16 +3038,27 @@ export class ProjectIndex {
     return binding ? this.exportedFieldBinding(className, fieldName, binding) : undefined;
   }
 
+  private ensureExportedFieldDeclarationIndex(): void {
+    if (this.exportedFieldDeclarationIndexReady) return;
+    this.exportedFieldDeclarationIndex.clear();
+    for (const [className, fields] of this.exportedFieldsByClass) {
+      for (const [fieldName, binding] of fields) {
+        const entry = this.exportedFieldBinding(className, fieldName, binding);
+        const list = this.exportedFieldDeclarationIndex.get(binding.file.path) ?? [];
+        list.push(entry);
+        this.exportedFieldDeclarationIndex.set(binding.file.path, list);
+      }
+    }
+    this.exportedFieldDeclarationIndexReady = true;
+  }
+
   findExportedFieldDeclarationAt(
     file: IndexedFile,
     offset: number,
   ): ExportedFieldBinding | undefined {
-    for (const [className, fields] of this.exportedFieldsByClass) {
-      for (const [fieldName, binding] of fields) {
-        if (binding.file !== file) continue;
-        if (offset < binding.range.start || offset > binding.range.end) continue;
-        return this.exportedFieldBinding(className, fieldName, binding);
-      }
+    this.ensureExportedFieldDeclarationIndex();
+    for (const binding of this.exportedFieldDeclarationIndex.get(file.path) ?? []) {
+      if (offset >= binding.range.start && offset <= binding.range.end) return binding;
     }
     return undefined;
   }
@@ -4607,6 +4638,7 @@ export class ProjectIndex {
   }
 
   private updateFileModulesAndExportedFields(file: IndexedFile): void {
+    this.exportedFieldDeclarationIndexReady = false;
     const filePath = file.path;
     for (const [className, modules] of this.modulesByClass) {
       for (const [name, binding] of modules) {

@@ -15,6 +15,7 @@ import {
   WorkspaceManager,
   exportedFieldBindingKey,
   exportedFieldNameRange,
+  exportedFieldWinner,
   rangeToLsp,
 } from './project';
 import {
@@ -974,7 +975,7 @@ function collectFieldEdits(
   const edits: RawEdit[] = [];
   const seen = new Set<string>();
   const add = (file: IndexedFile, range: Range): void => {
-    const key = `${file.path}|${range.start}|${range.end}`;
+    const key = exportedFieldBindingKey({ file, range });
     if (seen.has(key)) return;
     seen.add(key);
     edits.push({ file, range, newText: newName });
@@ -1083,7 +1084,7 @@ function collectFieldEdits(
       visitStaticFieldUses(project, file, (name, target, range) => {
         if (name !== fieldName) return;
         if (!target || target.origin !== 'project') return;
-        const winner = target.exportedFields[0];
+        const winner = exportedFieldWinner(target);
         if (!winner || !exportedKeys.has(exportedFieldBindingKey(winner))) {
           return;
         }
