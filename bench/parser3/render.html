@@ -1,0 +1,134 @@
+@main[]
+  $request:charset[UTF-8]
+  $response:charset[UTF-8]
+  $total(0)
+
+  $titles[^array::create[
+    Северный ветер; Весенний каталог; Тихий двор; Речной порт;
+    Утренняя смена; Складской отчёт; Новая партия; Летний маршрут
+  ]]
+  $notes[^array::create[
+    <b>Проверка</b> & "кавычки" 'апостроф' \путь\файл;
+    Строка с переводом^#0Aи табуляцией^#09конец;
+    /раздел/подраздел?строка=1&сортировка=да;
+    Значение с %XX и &amp^; и "кавычками";
+    Обычный текст без спецсимволов;
+    Ещё одна^#0Aзапись с <тегом>;
+    Путь C:\каталог\файл.txt и /a/b/../c;
+    Фигурные скобки { } и [ ] в тексте
+  ]]
+  $rows[^array::create[]]
+  $i(0)
+  ^while($i<8){
+    $row[^hash::create[]]
+    $row.id($i+10)
+    $row.title[^taint[$titles.$i]]
+    $row.note[^taint[$notes.$i]]
+    $row.href[^taint[/каталог/изделие-$i?сортировка=да&страница=2]]
+    ^rows.push[$row]
+    $i($i+1)
+  }
+  $labels[^hash::create[]]
+  $labels.section[описание]
+  $labels.footer[примечание]
+  $labels.badge[проверено]
+
+  $i(0)
+  $r0[$status:rusage]
+  ^while($i<40000){
+    $idx($i%8)
+    $row[$rows.$idx]
+    $attrs[]
+    ^row.foreach[k;v]{$attrs[${attrs} data-${k}="^apply-taint[html][$v]"]}
+    $html[^untaint[html]{<article$attrs><h2>$row.title</h2><p>$row.note</p><a href="$row.href">ссылка</a></article>}]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH render_html=$d
+
+  $i(0)
+  $r0[$status:rusage]
+  ^while($i<40000){
+    $idx($i%8)
+    $row[$rows.$idx]
+    $json[{"id": $row.id, "title": "^apply-taint[json][$row.title]", "note": "^apply-taint[json][$row.note]"}]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH render_json=$d
+
+  $i(0)
+  $r0[$status:rusage]
+  ^while($i<40000){
+    $idx($i%8)
+    $row[$rows.$idx]
+    $uri[/поиск?q=^apply-taint[uri][$row.note]&title=^apply-taint[uri][$row.title]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH render_uri=$d
+
+  $i(0)
+  $r0[$status:rusage]
+  ^while($i<40000){
+    $idx($i%8)
+    $row[$rows.$idx]
+    $js[const item = {title: "^apply-taint[js][$row.title]", note: "^apply-taint[js][$row.note]"};]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH render_js=$d
+
+  $i(0)
+  $r0[$status:rusage]
+  ^while($i<30000){
+    $idx($i%8)
+    $row[$rows.$idx]
+    $meta[^hash::create[]]
+    $labels.foreach[k;v]{$meta.$k[^apply-taint[html][$v]]}
+    $card[^untaint[html]{<section aria-label="$meta.section"><h3>$row.title</h3><footer>$meta.footer</footer><span>$meta.badge</span></section>}]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH render_hash=$d
+
+  $request:charset[UTF-8]
+  $i(0)
+  $r0[$status:rusage]
+  ^while($i<20000){
+    $idx($i%8)
+    $row[$rows.$idx]
+    $out[^string:unescape[uri;$row.note;$.charset[windows-1251]]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH render_charset_1251=$d
+
+  $request:charset[windows-1251]
+  $i(0)
+  $r0[$status:rusage]
+  ^while($i<20000){
+    $idx($i%8)
+    $row[$rows.$idx]
+    $out[^string:unescape[uri;$row.note;$.charset[UTF-8]]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $request:charset[UTF-8]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH render_charset_utf8=$d
+
+  BENCH metric_s=$total
