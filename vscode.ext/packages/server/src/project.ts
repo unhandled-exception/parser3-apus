@@ -297,6 +297,19 @@ export interface ExportedFieldBinding {
   variableName?: string;
 }
 
+export function exportedFieldBindingKey(
+  binding: Pick<ExportedFieldBinding, 'file' | 'range'>,
+): string {
+  return `${binding.file.path}|${binding.range.start}|${binding.range.end}`;
+}
+
+export function exportedFieldNameRange(binding: ExportedFieldBinding): Range {
+  return {
+    start: binding.range.end - binding.fieldName.length,
+    end: binding.range.end,
+  };
+}
+
 export interface ChainSegmentResolution {
   core: boolean;
   modules: ChainPropertyTarget[];
@@ -3003,6 +3016,20 @@ export class ProjectIndex {
   ): ExportedFieldBinding | undefined {
     const binding = this.exportedFieldsByClass.get(className)?.get(fieldName);
     return binding ? this.exportedFieldBinding(className, fieldName, binding) : undefined;
+  }
+
+  findExportedFieldDeclarationAt(
+    file: IndexedFile,
+    offset: number,
+  ): ExportedFieldBinding | undefined {
+    for (const [className, fields] of this.exportedFieldsByClass) {
+      for (const [fieldName, binding] of fields) {
+        if (binding.file !== file) continue;
+        if (offset < binding.range.start || offset > binding.range.end) continue;
+        return this.exportedFieldBinding(className, fieldName, binding);
+      }
+    }
+    return undefined;
   }
 
   getExportedFieldDeclarations(

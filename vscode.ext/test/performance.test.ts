@@ -867,6 +867,7 @@ describe('assignModule and exported fields hot path', () => {
       '@run[]',
       '  $result[$self.tenant]',
       '  $result2[^self.first.run[]]',
+      '  $result3[$Host:tenant]',
       '',
     ].join('\n');
     fs.writeFileSync(hostPath, hostText);
@@ -912,7 +913,7 @@ describe('assignModule and exported fields hot path', () => {
         positionOf('$self.tenant', '$self.'.length),
         true,
       );
-      expect(exportedRefs.length).toBeGreaterThanOrEqual(2);
+      expect(exportedRefs).toHaveLength(3);
       expect(getFiles).toHaveBeenCalledTimes(2);
       expect(project.getStats()).toEqual(before);
 

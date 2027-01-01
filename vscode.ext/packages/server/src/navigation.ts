@@ -15,6 +15,7 @@ import {
   StaticFieldTarget,
   TextRangeLocation,
   WorkspaceManager,
+  exportedFieldBindingKey,
   locationAt,
   staticFieldPropertyResolution,
   staticValueClasses,
@@ -655,10 +656,6 @@ function propertyResolutionDefinitionLocations(
   );
 }
 
-function exportedId(field: ExportedFieldBinding): string {
-  return `${field.file.path}|${field.range.start}|${field.range.end}`;
-}
-
 function exportedFieldResolution(
   fields: ExportedFieldBinding[],
 ): ChainSegmentResolution {
@@ -881,10 +878,11 @@ function collectResolutionReferences(
       locations.push(locationAt(file, call.receiverRange));
     }
     if (resolution.exportedFields.length > 0) {
-      const exportedIds = new Set(resolution.exportedFields.map(exportedId));
-      const matchesExported = (target: StaticFieldTarget | undefined): boolean =>
-        target?.origin === 'project' &&
-        target.exportedFields.some((field) => exportedIds.has(exportedId(field)));
+      const exportedIds = new Set(resolution.exportedFields.map(exportedFieldBindingKey));
+      const matchesExported = (target: StaticFieldTarget | undefined): boolean => {
+        const winner = target?.origin === 'project' ? target.exportedFields[0] : undefined;
+        return winner ? exportedIds.has(exportedFieldBindingKey(winner)) : false;
+      };
       const visitStatic = (occurrence: StaticFieldOccurrence, range: Range): void => {
         if (occurrence.dynamic || !occurrence.fieldName) return;
         if (project.isDynamicOffset(file, occurrence.range.start)) return;
@@ -964,6 +962,23 @@ function staticFieldDefinitionsAt(
   );
 }
 
+function collectExportedResolutionReferences(
+  project: ProjectIndex,
+  fields: ExportedFieldBinding[],
+  includeDeclaration: boolean,
+  isCancelled?: CancellationCheck,
+): TextRangeLocation[] {
+  const winner = fields[0];
+  if (!winner) return [];
+  return collectResolutionReferences(
+    project,
+    undefined,
+    exportedFieldResolution([winner]),
+    includeDeclaration,
+    isCancelled,
+  );
+}
+
 function staticFieldReferencesAt(
   project: ProjectIndex,
   file: IndexedFile,
@@ -1017,10 +1032,9 @@ function staticFieldReferencesAt(
     target.exportedFields.length > 0 &&
     target.assignments.length === 0
   ) {
-    return collectResolutionReferences(
+    return collectExportedResolutionReferences(
       project,
-      undefined,
-      exportedFieldResolution(target.exportedFields),
+      target.exportedFields,
       includeDeclaration,
       isCancelled,
     );
@@ -1054,10 +1068,9 @@ function staticFieldReferencesAt(
       );
     } else if (target.exportedFields.length > 0) {
       locations.push(
-        ...collectResolutionReferences(
+        ...collectExportedResolutionReferences(
           project,
-          undefined,
-          exportedFieldResolution(target.exportedFields),
+          target.exportedFields,
           includeDeclaration,
           isCancelled,
         ),
@@ -1446,6 +1459,8 @@ function collectReferences(
       project.getTemplateContextReferenceLocations(templateSymbol.key, includeDeclaration),
     );
   }
+  const pathReferences = (targetPath: string | undefined): TextRangeLocation[] =>
+    targetPath ? classDefPathReferences(project, targetPath, isCancelled) : [];
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) {
     const binding = moduleDef.binding;
@@ -1453,8 +1468,7 @@ function collectReferences(
       return classReferences(project, [binding.className], includeDeclaration, isCancelled);
     }
     if (moduleDef.part === 'path') {
-      const targetPath = binding.classDef?.targetPath;
-      return targetPath ? classDefPathReferences(project, targetPath, isCancelled) : [];
+      return pathReferences(binding.classDef?.targetPath);
     }
     return moduleBindingReferences(project, binding, includeDeclaration, isCancelled);
   }
@@ -1464,8 +1478,7 @@ function collectReferences(
       return classReferences(project, [literalHit.literal.classDef.className], includeDeclaration, isCancelled);
     }
     if (literalHit.part === 'path') {
-      const targetPath = literalHit.literal.classDef.targetPath;
-      return targetPath ? classDefPathReferences(project, targetPath, isCancelled) : [];
+      return pathReferences(literalHit.literal.classDef.targetPath);
     }
     return [];
   }
@@ -1526,6 +1539,18 @@ function collectReferences(
         project,
         variableIndex,
         resolution,
+        includeDeclaration,
+        isCancelled,
+      ),
+    );
+  }
+  const exportedDeclaration = project.findExportedFieldDeclarationAt(file, offset);
+  if (exportedDeclaration) {
+    return dedupeLocations(
+      collectResolutionReferences(
+        project,
+        index,
+        exportedFieldResolution([exportedDeclaration]),
         includeDeclaration,
         isCancelled,
       ),

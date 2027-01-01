@@ -13,6 +13,8 @@ import {
   ProjectMethodDeclaration,
   TextRangeLocation,
   WorkspaceManager,
+  exportedFieldBindingKey,
+  exportedFieldNameRange,
   rangeToLsp,
 } from './project';
 import {
@@ -164,17 +166,6 @@ function propertyFromResolution(
   };
 }
 
-function exportedBindingKey(field: ExportedFieldBinding): string {
-  return `${field.file.path}|${field.range.start}|${field.range.end}`;
-}
-
-function exportedFieldNameRange(binding: ExportedFieldBinding): Range {
-  return {
-    start: binding.range.end - binding.fieldName.length,
-    end: binding.range.end,
-  };
-}
-
 function exportedFieldDetection(
   file: IndexedFile,
   range: Range,
@@ -253,6 +244,15 @@ function detectRename(
     return undefined;
   }
 
+  const exportedDeclaration = project.findExportedFieldDeclarationAt(file, offset);
+  if (exportedDeclaration) {
+    return exportedFieldDetection(
+      file,
+      exportedFieldNameRange(exportedDeclaration),
+      exportedDeclaration,
+    );
+  }
+
   const ormDeclaration = project.findOrmFieldDeclarationAt(file, offset);
   if (ormDeclaration) {
     return {
@@ -317,7 +317,7 @@ function detectRename(
           propertyName: target.fieldName,
         };
       }
-      if (target.assignments.length === 0 && target.exportedFields.length > 0) {
+      if (target.exportedFields.length > 0) {
         return exportedFieldDetection(file, fieldRange, target);
       }
       return {
@@ -982,7 +982,7 @@ function collectFieldEdits(
   const exportedDeclarations = exportedTarget
     ? project.getExportedFieldDeclarations(className, fieldName)
     : [];
-  const exportedKeys = new Set(exportedDeclarations.map(exportedBindingKey));
+  const exportedKeys = new Set(exportedDeclarations.map(exportedFieldBindingKey));
   if (exportedTarget) {
     for (const binding of exportedDeclarations) {
       add(binding.file, exportedFieldNameRange(binding));
@@ -997,7 +997,7 @@ function collectFieldEdits(
   }
   const exportedMatch = (resolution: ChainSegmentResolution): boolean =>
     resolution.exportedFields.some((field) =>
-      exportedKeys.has(exportedBindingKey(field)),
+      exportedKeys.has(exportedFieldBindingKey(field)),
     );
   const fieldMatch = (resolution: ChainSegmentResolution): boolean =>
     exportedTarget
@@ -1083,9 +1083,8 @@ function collectFieldEdits(
       visitStaticFieldUses(project, file, (name, target, range) => {
         if (name !== fieldName) return;
         if (!target || target.origin !== 'project') return;
-        if (
-          !target.exportedFields.some((field) => exportedKeys.has(exportedBindingKey(field)))
-        ) {
+        const winner = target.exportedFields[0];
+        if (!winner || !exportedKeys.has(exportedFieldBindingKey(winner))) {
           return;
         }
         add(file, range);
@@ -1468,7 +1467,11 @@ export function getRenameEdits(
     if (!index) return cancelledRename();
     const family = classFamily(project, [detection.className], isCancelled);
     if (
-      familyHasName(project, index, family, newName, detection.fieldName)
+      familyHasName(project, index, family, newName, detection.fieldName) ||
+      (newName !== detection.fieldName &&
+        [...family].some((cls) =>
+          project.getStaticFieldNames(cls).includes(newName),
+        ))
     ) {
       return { error: 'Имя уже занято в области видимости' };
     }

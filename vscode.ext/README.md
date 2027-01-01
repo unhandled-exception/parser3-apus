@@ -99,7 +99,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   не дублируются.
 - Навигация: definition и references для классов, методов, переменных, полей классов
   (включая ORM-поля из `addField`/`addFields`), свойств `@GET_*`/`@SET_*`, модулей
-  `assignModule`, переменных `foreach` и статических полей
+  `assignModule` (в references — класс, путь по `targetPath` и имя модуля), экспортируемых полей `exportFields` (references объединяют `$self.obj.field`, `$Class:field` и объявление без дублей), переменных `foreach` и статических полей
   `$Class:field`/`${Class:field}`, `$BASE:field` и `$CLASS.field` (без definition и rename у встроенных); динамическое `$Class:$field` не разрешается как
   литеральное поле: `$Class` навигируется и переименовывается как класс, а `$field` — как переменная; в `$hash.$key[value]` запись относится к `$hash`, а `$key` остаётся чтением. Вызовы `^Class:field[.path].method[...]` разрешаются
   по типу статического поля; литеральные пути `@USE`/`^use` и шаблонов
@@ -163,7 +163,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   Неподдерживаемые записи, несколько выходов и `^return`/`^throw` отклоняются с сообщением.
 - Rename (`F2`) переименовывает локальные переменные, параметры, переменные
   `foreach`, алиасы моделей, поля классов и ORM-ключи, свойства
-  `@GET_*`/`@SET_*`, модульные свойства `assignModule`, методы вместе с
+  `@GET_*`/`@SET_*`, экспортируемые поля `exportFields` (объявление `$.field`, наследники и миксины; без hash-ключей и переопределений потомков), модульные свойства `assignModule`, методы вместе с
   override и статически разрешёнными вызовами, классы с `@CLASS`,
   ссылками и `classDef`, а также статические поля проекта: поле с `@GET_*`/`@SET_*`
   переименовывается как общее свойство, поле, заданное только присваиванием
@@ -422,7 +422,7 @@ file.
   colors; lexemes already colored by basic highlighting are not duplicated.
 - Navigation: definition and references for classes, methods, variables, class
   fields (including ORM fields from `addField`/`addFields`), `@GET_*`/`@SET_*`
-  properties, `assignModule` modules, `foreach` variables, static fields
+  properties, `assignModule` modules (references cover class, path by `targetPath` and module name), `exportFields` exported fields (references merge `$self.obj.field`, `$Class:field` and declaration without duplicates), `foreach` variables, static fields
   `$Class:field`/`${Class:field}`, `$BASE:field` and `$CLASS.field` (builtin fields have no definition or rename); dynamic `$Class:$field` is not resolved as a literal field:
   `$Class` navigates and renames as a class, `$field` as a variable, and in `$hash.$key[value]` the write belongs to `$hash` while `$key` stays a read. Literal paths of
   `@USE`/`^use` and templates work as document links, and `^include` resolves as a
@@ -488,7 +488,7 @@ file.
   `@OPTIONS locals`. Unsupported writes, several outputs and `^return`/`^throw`
   are rejected with a message.
 - Rename (`F2`) renames locals, parameters, `foreach` variables, model aliases,
-  class fields and ORM keys, `@GET_*`/`@SET_*` properties, `assignModule` module
+  class fields and ORM keys, `@GET_*`/`@SET_*` properties, `exportFields` exported fields (declaration `$.field`, ancestors and mixins; no hash keys or descendant overrides), `assignModule` module
   properties, methods with overrides and statically resolved calls, classes
   with `@CLASS`, references, `classDef` and project static fields (`@GET_*`/`@SET_*`
   — as a shared property, `$Class:field[...]` assignment-only — in static uses
