@@ -650,7 +650,7 @@ describe('braced option boundary', () => {
 });
 
 describe('local hash key ordering by offset', () => {
-  it('returns literal keys written before each call offset without stale cache reuse', () => {
+  it('returns literal keys written before each call offset independently', () => {
     const dir = tmpDir();
     const cfg = tmpDir();
     const filePath = write(

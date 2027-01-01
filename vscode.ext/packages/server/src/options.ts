@@ -1339,6 +1339,7 @@ interface LocalHashPolicy {
   calls: CallSite[];
   eventOffsets: number[];
   controlFlowCovers: (range: Range) => boolean;
+  enclosingControlFlowEnd: (offset: number) => number | undefined;
   callReceivesVariable: (call: CallSite, variableName: string) => number[];
 }
 
@@ -1415,6 +1416,15 @@ function localHashPolicy(file: IndexedFile, method: MethodDeclaration): LocalHas
     calls,
     eventOffsets: [...events].sort((left, right) => left - right),
     controlFlowCovers,
+    enclosingControlFlowEnd: (offset: number) => {
+      let end: number | undefined;
+      for (const call of controlFlowCalls) {
+        if (call.range.start <= offset && call.range.end >= offset) {
+          end = end === undefined ? call.range.end : Math.max(end, call.range.end);
+        }
+      }
+      return end;
+    },
     callReceivesVariable,
   };
   localHashPolicyByMethod.set(method, policy);
@@ -1431,6 +1441,7 @@ function computeLocalHashKeys(
   const variables = policy.variables.filter(
     (variable) => offset === undefined || variable.range.start < offset,
   );
+  const allVariables = policy.variables;
   const calls = policy.calls.filter(
     (call) => offset === undefined || call.range.start < offset,
   );
@@ -1581,8 +1592,15 @@ function computeLocalHashKeys(
         changed = true;
       }
     }
-    for (const variable of variables) {
+    for (const variable of allVariables) {
       if (variable.propertyChain.length === 0) continue;
+      if (
+        offset !== undefined &&
+        variable.kind === 'write' &&
+        variable.range.start >= offset
+      ) {
+        continue;
+      }
       const state = states.get(variable.rawName);
       if (!state || !state.touched) continue;
       const key = variable.propertyChain[0]!;
@@ -1651,16 +1669,13 @@ function computeLocalHashKeys(
   return result;
 }
 
-function localHashEventOffsets(file: IndexedFile, method: MethodDeclaration): number[] {
-  return localHashPolicy(file, method).eventOffsets;
-}
-
 export function localHashStateOffset(
   file: IndexedFile,
   method: MethodDeclaration,
   offset: number,
 ): number {
-  const events = localHashEventOffsets(file, method);
+  const policy = localHashPolicy(file, method);
+  const events = policy.eventOffsets;
   let lo = 0;
   let hi = events.length;
   while (lo < hi) {
@@ -1668,7 +1683,11 @@ export function localHashStateOffset(
     if (events[mid]! <= offset) lo = mid + 1;
     else hi = mid;
   }
-  return lo === 0 ? method.range.start + 1 : events[lo - 1]!;
+  const stateOffset = lo === 0 ? method.range.start + 1 : events[lo - 1]!;
+  const controlFlowEnd = policy.enclosingControlFlowEnd(offset);
+  return controlFlowEnd === undefined
+    ? stateOffset
+    : Math.max(stateOffset, controlFlowEnd);
 }
 
 export function resolveLocalVariableHashKeys(
