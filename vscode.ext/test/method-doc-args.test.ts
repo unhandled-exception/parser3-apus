@@ -573,6 +573,55 @@ describe('method-doc-args diagnostics', () => {
     expect(applyAction(text, fix!)).toContain('## aOptions.used — опечатка.');
   });
 
+  it('treats a strict prefix as close for lowercase prose suppression', () => {
+    const text = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@run[userID]',
+      '## user: описание.',
+      '  $result[ok]',
+    ].join('\n');
+    const diagnostics = docArgDiagnostics(diagnose(text));
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('Документация аргумента «user»');
+    expect(diagnostics[0]?.message).toContain('; возможно, имелось в\u00a0виду «userID»');
+    expect(diagnostics[0]?.data).toEqual({ suggestion: 'userID' });
+  });
+
+  it('suggests and quick-fixes a prefix option typo', () => {
+    const { ws, filePath } = setupWorkspace(
+      [
+        '@CLASS',
+        'DocArgs',
+        '@OPTIONS',
+        'locals',
+        '@closed[aOptions]',
+        '## aOptions.user — опечатка.',
+        '  $aOptions.userID',
+        '  $result[ok]',
+      ].join('\n'),
+    );
+    const diagnostics = docArgDiagnostics(diagnoseWorkspace(ws, filePath));
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toBe(
+      'Метод @closed не читает и\u00a0не пробрасывает опцию из комментария «aOptions.user»; возможно, имелось в\u00a0виду «userID»',
+    );
+    expect(diagnostics[0]?.data).toEqual({ suggestion: 'userID' });
+    const text = fs.readFileSync(filePath, 'utf8');
+    const actions = actionsAt(text, diagnostics[0]!, diagnostics);
+    expect(actions.map((action) => action.title)).toEqual([
+      'Заменить на «userID»',
+      'Удалить строку комментария',
+      'Подавить правило «method-doc-args» в методе',
+      'Подавить правило «method-doc-args» в классе',
+    ]);
+    const fix = actions.find((action) => action.title === 'Заменить на «userID»');
+    expect(fix).toBeDefined();
+    expect(applyAction(text, fix!)).toContain('## aOptions.userID — опечатка.');
+  });
+
   it('shows the option typo suggestion in the message and keeps it without a suggestion', () => {
     const { ws, filePath } = setupWorkspace(
       [

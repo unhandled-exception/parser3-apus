@@ -1348,11 +1348,12 @@ describe('method-doc-args hot path', () => {
       'DocArgsHot',
       '@OPTIONS',
       'locals',
-      '@run[aConds;aOptions;aOP]',
+      '@run[aConds;aOptions;aOP;aKnown]',
       '## aOp[AND|OR|NOT]',
       '## aOptions.used — читается.',
       '## aOptions.ussd — опечатка.',
       '## aConds — существующий.',
+      '## aKno — префиксная опечатка.',
       '  $aOptions.used',
       '  $result[ok]',
       '',
@@ -1373,12 +1374,22 @@ describe('method-doc-args hot path', () => {
       const diagnostics = collectDiagnostics({ file, project, rules }).filter(
         (diagnostic) => diagnostic.code === 'method-doc-args',
       );
-      expect(diagnostics).toHaveLength(2);
+      expect(diagnostics).toHaveLength(3);
       expect(diagnostics[0]?.data).toEqual({ suggestion: 'aOP' });
       expect(diagnostics[1]?.data).toEqual({ suggestion: 'used' });
       expect(diagnostics[1]?.message).toContain(
         '; возможно, имелось в\u00a0виду «used»',
       );
+      expect(diagnostics[2]?.data).toEqual({ suggestion: 'aKnown' });
+      expect(diagnostics[2]?.message).toContain(
+        '; возможно, имелось в\u00a0виду «aKnown»',
+      );
+      const prefixSuggestions = diagnostics.filter(
+        (diagnostic) =>
+          diagnostic.message.includes('«aKno»') &&
+          diagnostic.data?.suggestion === 'aKnown',
+      ).length;
+      expect(prefixSuggestions).toBe(1);
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();
@@ -1404,6 +1415,15 @@ describe('method-doc-args hot path', () => {
         expect(optionActions.some((action) => action.title === 'Заменить на «used»')).toBe(true);
         expect(
           optionActions.some((action) => action.title === 'Удалить строку комментария'),
+        ).toBe(true);
+        const prefixActions = getCodeActionsForFile(
+          project,
+          file,
+          diagnostics[2]!.range.start,
+          diagnostics,
+        );
+        expect(
+          prefixActions.some((action) => action.title === 'Заменить на «aKnown»'),
         ).toBe(true);
         expect(collectSpy).not.toHaveBeenCalled();
         expect(buildVariableIndex).not.toHaveBeenCalled();
@@ -1473,9 +1493,11 @@ describe('option-key call hot path', () => {
         '## aOptions.opt0 — опция 0.',
         '## aOptions.opt1 — опция 1.',
         '## aOptions.opt2 — опция 2.',
+        '## aOptions.timeout_ms — таймаут.',
         '  $aOptions.opt0',
         '  $aOptions.opt1',
         '  $aOptions.opt2',
+        '  $aOptions.timeout_ms',
         '  $result[ok]',
         '@acceptExtra[aOptions]',
         '## aOptions.opt0 — опция 0.',
@@ -1509,6 +1531,7 @@ describe('option-key call hot path', () => {
         '  ^self.consume[$lBenchOrder]',
         '  $lBenchOrder.badOrder[3]',
         '  ^self.consume[$lBenchOrder]',
+        '  ^self.consume[$.timeout(1)]',
         '  $result[ok]',
         '@linkTo[aAction;aOptions]',
         '  $lArgs[^hash::create[$aOptions.fields]]',
@@ -1541,15 +1564,44 @@ describe('option-key call hot path', () => {
         (diagnostic) => diagnostic.code === 'option-key',
       );
       const messages = optionDiagnostics.map((diagnostic) => diagnostic.message);
-      expect(messages).toHaveLength(4);
+      expect(messages).toHaveLength(5);
       expect(messages[0]).toContain('Метод @consume не принимает опцию «aOptions.unknownBench»');
-      expect(messages[0]).toContain('допустимые опции: aOptions.opt0, aOptions.opt1, aOptions.opt2');
+      expect(messages[0]).toContain(
+        'допустимые опции: aOptions.opt0, aOptions.opt1, aOptions.opt2, aOptions.timeout_ms',
+      );
       expect(messages[1]).toContain('«aOptions.otp0»');
       expect(messages[1]).toContain('; возможно, имелось в виду «aOptions.opt0»');
       expect(optionDiagnostics[1]?.data).toMatchObject({ suggestion: 'opt0' });
       expect(messages[2]).toContain('«aOptions.skipHeader»');
       expect(messages[2]).toContain('код обработки опции в методе закомментирован');
       expect(messages[3]).toContain('«aOptions.badOrder»');
+      expect(messages[4]).toContain('«aOptions.timeout»');
+      expect(messages[4]).toContain('; возможно, имелось в виду «aOptions.timeout_ms»');
+      expect(optionDiagnostics[4]?.data).toMatchObject({ suggestion: 'timeout_ms' });
+      const prefixSuggestions = optionDiagnostics.filter(
+        (diagnostic) =>
+          diagnostic.message.includes('«aOptions.timeout»') &&
+          diagnostic.data?.suggestion === 'timeout_ms',
+      ).length;
+      expect(prefixSuggestions).toBe(1);
+      const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
+      const buildVariableIndex = vi.spyOn(variables, 'buildVariableIndex');
+      try {
+        const prefixActions = getCodeActionsForFile(
+          project,
+          file,
+          optionDiagnostics[4]!.range.start,
+          diagnostics,
+        );
+        expect(
+          prefixActions.some((action) => action.title === 'Заменить на «timeout_ms»'),
+        ).toBe(true);
+        expect(collectSpy).not.toHaveBeenCalled();
+        expect(buildVariableIndex).not.toHaveBeenCalled();
+      } finally {
+        collectSpy.mockRestore();
+        buildVariableIndex.mockRestore();
+      }
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();

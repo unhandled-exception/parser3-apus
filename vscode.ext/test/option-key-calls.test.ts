@@ -809,6 +809,60 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(diagnostics.some((item) => item.message.includes('Поле ORM'))).toBe(true);
   });
 
+  it('suggests a prefix option key and offers a quick fix', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.userID\u00a0— идентификатор.',
+        '  $aOptions.userID',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Target:method[$.user(1)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('«aOptions.user»');
+    expect(diagnostics[0]?.message).toContain(
+      '; возможно, имелось в\u00a0виду «aOptions.userID»',
+    );
+    expect(diagnostics[0]?.data).toEqual({ suggestion: 'userID' });
+    const actions = actionsAt(ws, caller, diagnostics[0]!, diagnostics);
+    const replace = actions.find((action) => action.title === 'Заменить на «userID»');
+    expect(replace).toBeDefined();
+    expect(
+      replace?.edit?.changes?.[pathToFileURL(fs.realpathSync(caller)).href]?.[0],
+    ).toMatchObject({ newText: 'userID' });
+  });
+
   it('adds typo suggestions to literal call keys and local hash messages', async () => {
     const dir = tmpDir();
     const cfg = tmpDir();
