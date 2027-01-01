@@ -978,3 +978,87 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(diagnose(ws, wrapper)).toEqual([]);
   });
 });
+
+describe('option-key and hash.fields link helper noise', () => {
+  it('does not flag arbitrary query options of linkTo-like method while guarded fields stays closed', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const filePath = write(
+      dir,
+      'links.p',
+      [
+        '@CLASS',
+        'Linker',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@linkTo[aAction;aOptions]',
+        '  $lArgs[^hash::create[$aOptions.fields]]',
+        '  $result[ok]',
+        '',
+        '@guarded[aOptions]',
+        '  ^if(^aOptions.contains[fields]){',
+        '    $l[^hash::create[$aOptions.fields]]',
+        '  }',
+        '  $result[ok]',
+        '',
+        '@run[]',
+        '  ^self.linkTo[page;$.page[1] $.query[test]]',
+        '  ^self.guarded[$.bogus[1]]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const project = ws.getProjects()[0]!;
+    const file = project.getFile(filePath)!;
+    const diagnostics = collectDiagnostics({
+      file,
+      project,
+      rules: onlyRules('option-key'),
+    });
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('aOptions.bogus');
+  });
+});
+
+describe('option-key open contract suppresses documentation noise', () => {
+  it('does not report documented options on an open hash.fields method', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const filePath = write(
+      dir,
+      'open_docs.p',
+      [
+        '@CLASS',
+        'OpenDocs',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@linkTo[aAction;aOptions]',
+        '## aOptions.page — documented option.',
+        '## aOptions.query — documented option.',
+        '  $lArgs[^hash::create[$aOptions.fields]]',
+        '  $result[ok]',
+        '',
+        '@run[]',
+        '  ^self.linkTo[page;$.page[1] $.query[x]]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const project = ws.getProjects()[0]!;
+    const file = project.getFile(filePath)!;
+    const diagnostics = collectDiagnostics({
+      file,
+      project,
+      rules: onlyRules('option-key', 'method-doc-args'),
+    });
+    expect(diagnostics).toEqual([]);
+  });
+});
