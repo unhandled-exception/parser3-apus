@@ -229,6 +229,26 @@ function createSyntheticWorkspace() {
     ].join('\n'),
   );
 
+  const linkFieldsPath = path.join(root, 'src/models/link_fields.p');
+  writeFile(
+    root,
+    'src/models/link_fields.p',
+    [
+      '@CLASS',
+      'LinkFields',
+      '@OPTIONS',
+      'locals',
+      '@linkTo[aAction;aOptions]',
+      '## aOptions — query fields.',
+      '  $lArgs[^hash::create[$aOptions.fields]]',
+      '  $result[ok]',
+      '@run[]',
+      '  ^self.linkTo[page;$.page[1] $.query[test]]',
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+
   writeFile(
     root,
     'src/commands/bench_command.p',
@@ -271,6 +291,7 @@ function createSyntheticWorkspace() {
     snapshot: loaded.snapshot,
     targetPath: path.join(root, 'src/models/auth.p'),
     passThroughPath,
+    linkFieldsPath,
     commandTargetPath: path.join(root, 'src/commands/bench_command.p'),
     cleanup: () => fs.rmSync(parent, { recursive: true, force: true }),
     files,
@@ -669,6 +690,18 @@ async function main() {
           repeats,
         );
         console.log(`pass-through option-key diagnostics: ${passDiagnostics.length}`);
+      }
+    }
+    if (fixture.linkFieldsPath) {
+      const linkProject = workspace.findProjectForPath(fixture.linkFieldsPath);
+      const linkFile = linkProject?.getFile(fixture.linkFieldsPath);
+      if (linkProject && linkFile) {
+        const linkDiagnostics = await measure(
+          'collectDiagnostics option-key(link-fields)',
+          () => collectDiagnostics({ file: linkFile, project: linkProject, rules: optionKeyRules }),
+          repeats,
+        );
+        console.log(`link-fields option-key diagnostics: ${linkDiagnostics.length}`);
       }
     }
     await measure(

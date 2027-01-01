@@ -743,3 +743,111 @@ describe('hash.fields pseudo-property guards', () => {
     }
   });
 });
+
+describe('hash.fields guard edge cases', () => {
+  it('covers round/single-quote guards, negatives, other params, aliases and documented fields', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const filePath = write(
+      dir,
+      'fields_edges.p',
+      [
+        '@CLASS',
+        'FieldsEdges',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@guardedSingle[aOptions]',
+        '  ^if(^aOptions.contains(\'fields\')){ $l[^hash::create[$aOptions.fields]] }',
+        '  $result[ok]',
+        '',
+        '@guardedUnion[aOptions]',
+        '  ^if(^aOptions.contains(fields)){ $l[^hash::union[$aOptions.fields]] }',
+        '  $result[ok]',
+        '',
+        '@curlyContains[aOptions]',
+        '  ^if(^aOptions.contains{fields}){ $l[^hash::create[$aOptions.fields]] }',
+        '  $result[ok]',
+        '',
+        '@parenContains[aOptions]',
+        '  ^if(^aOptions.contains[(fields)]){ $l[^hash::create[$aOptions.fields]] }',
+        '  $result[ok]',
+        '',
+        '@multiContains[aOptions]',
+        '  ^if(^aOptions.contains[fields;x]){ $l[^hash::create[$aOptions.fields]] }',
+        '  $result[ok]',
+        '',
+        '@two[aOptions;aSQLOptions]',
+        '  ^if(^aOptions.contains[fields]){ $result[ok] }',
+        '  $l[^hash::create[$aSQLOptions.fields]]',
+        '  $result[ok]',
+        '',
+        '@negated[aOptions]',
+        '  ^if(!^aOptions.contains[fields]){ $l[^hash::create[$aOptions.fields]] }',
+        '  $result[ok]',
+        '',
+        '@documented[aOptions]',
+        '## aOptions.fields — documented option.',
+        '  $l[^hash::create[$aOptions.fields]]',
+        '  $result[ok]',
+        '',
+        '@aliasChain[aOptions]',
+        '  $l1[$l2]',
+        '  $l2[$l3]',
+        '  $l3[$l4]',
+        '  $l4[$l5]',
+        '  $l5[$l6]',
+        '  $l6[$aOptions]',
+        '  $l[^hash::create[$l1.fields]]',
+        '  ^if(^l1.contains[fields]){ $result[ok] }',
+        '',
+        '@aliasReceiver[aOptions]',
+        '  $lFields[$aOptions.fields]',
+        '  $l[^hash::create[$lFields]]',
+        '  $result[ok]',
+        '',
+        '@guardedOtherOpen[aOptions]',
+        '  ^if(^aOptions.contains[fields]){ $l[^hash::create[$aOptions.fields;$aOptions]] }',
+        '  $result[ok]',
+        '',
+        '@callOtherOpen[aOptions]',
+        '  ^if(^aOptions.contains[fields]){ $result[^sink[^hash::create[$aOptions.fields;$aOptions]]] }',
+        '',
+        '@guardedAdd[aOptions]',
+        '  ^if(^aOptions.contains(fields)){ $l[^hash::add[$aOptions.fields]] }',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const project = ws.getProjects()[0]!;
+    const file = project.getFile(filePath)!;
+    const method = (name: string) => {
+      const found = file.parse.symbols.methods.find((m) => m.name === name);
+      expect(found).toBeDefined();
+      return found!;
+    };
+    const set = (name: string, param = 0) =>
+      resolveOptionSet(project, { file, method: method(name) }, param);
+    for (const name of ['guardedSingle', 'guardedUnion', 'negated']) {
+      const result = set(name);
+      expect(result.open, name).toBe(false);
+      expect([...result.keys.keys()], name).toEqual(['fields']);
+    }
+    for (const name of ['curlyContains', 'parenContains', 'multiContains', 'documented']) {
+      expect(set(name).open, name).toBe(true);
+    }
+    expect(set('two', 0).open).toBe(false);
+    expect(set('two', 1).open).toBe(true);
+    expect(set('aliasChain').open).toBe(false);
+    expect([...set('aliasChain').keys.keys()]).toEqual(['fields']);
+    const aliasReceiver = set('aliasReceiver');
+    expect(aliasReceiver.open).toBe(false);
+    expect([...aliasReceiver.keys.keys()]).toEqual(['fields']);
+    expect(set('guardedOtherOpen').open).toBe(true);
+    expect(set('callOtherOpen').open).toBe(true);
+    expect(set('guardedAdd').open).toBe(false);
+  });
+});

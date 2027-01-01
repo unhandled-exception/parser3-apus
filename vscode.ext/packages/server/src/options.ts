@@ -774,7 +774,7 @@ function analyzeMethodBody(
           isDirectParamFieldsArgument(text, paramName),
         );
         if (hasParamFields) pendingParamFieldsOpen = true;
-        if (!hasParamFields && (containsWholeReference(rhsTrim, names) || targetIsTracked)) {
+        if (containsWholeReference(rhsTrim, names) || targetIsTracked) {
           markOpen();
         }
         continue;
@@ -884,15 +884,16 @@ function analyzeMethodBody(
         continue;
       }
       if (isHashOperation(call, ['create', 'union', 'add'])) {
-        if (
-          callParameterRanges(call).some((range) =>
-            isDirectParamFieldsArgument(
-              file.text.slice(range.start, range.end),
-              paramName,
-            ),
-          )
-        ) {
+        const argTexts = callParameterRanges(call).map((range) =>
+          file.text.slice(range.start, range.end).trim(),
+        );
+        if (argTexts.some((text) => isDirectParamFieldsArgument(text, paramName))) {
           pendingParamFieldsOpen = true;
+          for (const text of argTexts) {
+            if (!isDirectParamFieldsArgument(text, paramName) && containsWholeReference(text, names)) {
+              markOpen();
+            }
+          }
         }
         continue;
       }
