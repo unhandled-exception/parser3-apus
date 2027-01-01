@@ -1024,6 +1024,183 @@ describe('option-key and hash.fields link helper noise', () => {
   });
 });
 
+describe('option-key comments and local hash ordering', () => {
+  it('ignores comments in call and local hash literals and uses optionEntries with fallback', async () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.limit — лимит.',
+        '## aOptions.a — ключ a.',
+        '  $aOptions.limit',
+        '  $aOptions.a',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Target:method[',
+        '# $.bogus(1)',
+        '# $.limt(2)',
+        '    $.limit(1)',
+        '  ]',
+        '  $lOpts[$.limit(1)',
+        '# $.bogus(3)',
+        '  ]',
+        '  ^Target:method[$lOpts]',
+        '  ^Target:method[$.limit(# $.commentBogus(4)',
+        '1) $.a[$.nestedHidden(1)]]',
+        '  ^Target:method[',
+        '## $.commentBogus(5)',
+        '    $.limit(1)',
+        '  ]',
+        '  ^Target:method[$.limit(1) $.bogusFallback]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics.map((item) => item.message)).toEqual([
+      'Метод @method не принимает опцию «aOptions.bogusFallback»; допустимые опции: aOptions.a, aOptions.limit',
+    ]);
+  });
+
+  it('checks local hash literal keys by call offset and keeps method-wide accepted keys', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.a — ключ a.',
+        '  $aOptions.a',
+        '  $result[ok]',
+        '',
+        '@methodAB[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.b — ключ b.',
+        '  $aOptions.a',
+        '  $aOptions.b',
+        '  $result[ok]',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@valid[]',
+        '  $l[$.a(1)]',
+        '  ^Target:method[$l]',
+        '  $l.b[2]',
+        '  ^Target:methodAB[$l]',
+        '  $result[ok]',
+        '',
+        '@invalid[]',
+        '  $l[$.a(1)]',
+        '  ^Target:method[$l]',
+        '  $l.b[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@ordinary[]',
+        '  $l[$.a(1)]',
+        '  ^someHelper[$other]',
+        '  $l.b[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@branched[]',
+        '  $l[$.a(1)]',
+        '  ^if($flag){',
+        '    $l.b[2]',
+        '  }',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@looped[]',
+        '  $l[$.a(1)]',
+        '  ^foreach[$items;item]{',
+        '    $l.b[2]',
+        '  }',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@dynamic[]',
+        '  $l[$.a(1)]',
+        '  $l.$key[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@unknownCall[]',
+        '  $l[$.a(1)]',
+        '  ^unknown:receiver[$l]',
+        '  $l.b[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    const lines = fs
+      .readFileSync(caller, 'utf8')
+      .split('\n')
+      .map((line, index) => ({ line, index }))
+      .filter((entry) => entry.line === '  ^Target:methodAC[$l]')
+      .map((entry) => entry.index);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([
+      lines[0],
+      lines[1],
+    ]);
+    expect(diagnostics.every((item) => item.message.includes('«aOptions.b»'))).toBe(true);
+  });
+});
+
 describe('option-key open contract suppresses documentation noise', () => {
   it('does not report documented options on an open hash.fields method', () => {
     const dir = tmpDir();

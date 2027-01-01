@@ -33,6 +33,7 @@ import { methodDocArgsDiagnostics } from './method-doc-args';
 import {
   isRenderHashArgument,
   literalHashOptionKeys,
+  parameterOptionEntries,
   parseSimpleVariableName,
   COMMENTED_OPTION_HANDLER_REASON,
   resolveCallOptionModel,
@@ -1632,7 +1633,7 @@ function optionKeyDiagnostics(
     );
     if (dataIndex === undefined && !isOrderCall) continue;
     for (const parameter of call.parameters) {
-      for (const entry of parameter.optionEntries ?? []) {
+      for (const entry of parameterOptionEntries(file, parameter)) {
         if (dataIndex !== undefined && parameter.index >= dataIndex) {
           compareOptionKey(
             project,
@@ -1717,7 +1718,26 @@ function optionKeyDiagnostics(
     return model;
   };
   // Кеши ниже живут один вызов optionKeyDiagnostics: при следующем пересчёте диагностик они создаются заново.
-  const localKeysByMethod = new Map<MethodDeclaration, Map<string, OptionSet>>();
+  const localKeysByMethod = new Map<
+    MethodDeclaration,
+    Map<number, Map<string, OptionSet>>
+  >();
+  const localKeysAt = (
+    method: MethodDeclaration,
+    offset: number,
+  ): Map<string, OptionSet> => {
+    let byOffset = localKeysByMethod.get(method);
+    if (!byOffset) {
+      byOffset = new Map();
+      localKeysByMethod.set(method, byOffset);
+    }
+    let keys = byOffset.get(offset);
+    if (!keys) {
+      keys = resolveLocalVariableHashKeys(project, file, method, offset);
+      byOffset.set(offset, keys);
+    }
+    return keys;
+  };
   const parameterKeysCache = new Map<string, OptionSet | undefined>();
   let callsByMethod: Map<MethodDeclaration, CallSite[]> | undefined;
   const variableCallsCache = new Map<
@@ -1805,7 +1825,13 @@ function optionKeyDiagnostics(
       if (isRenderHashArgument(call, argIndex)) continue;
       const range = argumentRanges[argIndex]!;
       const argumentText = text.slice(range.start, range.end).trim();
-      const literalKeys = literalHashOptionKeys(file, range);
+      const parameter = call.parameters[argIndex];
+      const literalKeys = parameter
+        ? parameterOptionEntries(file, parameter).map((entry) => ({
+            key: entry.key,
+            range: entry.keyRange,
+          }))
+        : literalHashOptionKeys(file, range);
       let variableName: string | undefined;
       if (literalKeys.length === 0) {
         variableName = parseSimpleVariableName(argumentText);
@@ -1853,12 +1879,7 @@ function optionKeyDiagnostics(
           parameterKeysCache.set(cacheKey, source);
         }
       } else {
-        let localKeys = localKeysByMethod.get(method);
-        if (!localKeys) {
-          localKeys = resolveLocalVariableHashKeys(project, file, method);
-          localKeysByMethod.set(method, localKeys);
-        }
-        source = localKeys.get(variableName);
+        source = localKeysAt(method, call.range.start).get(variableName);
       }
       if (!source || source.open) continue;
       const candidates = [...source.literalKeys]
