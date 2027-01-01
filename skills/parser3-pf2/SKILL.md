@@ -8,7 +8,7 @@ description: >
   Parser3 — в скилле parser3-apus.
 metadata:
   version: "0.9.0-dev"
-  updated: "2026-12-31"
+  updated: "2027-01-01"
 ---
 
 # PF2: правила для агента
@@ -337,8 +337,10 @@ $lRows[^model.all[
 - Ключи-операторы: `$.[field <=][value]`, `range`/`!range`, `in`/`!in` (по
   имени поля или `plural`), `is`, вложенные `OR`/`AND`/`NOT` через
   `$.[AND 1][...]`. `where`/`having`/`window`/`join` принимают SQL-код или
-  выражение; `selectFields`/`selectFieldsGroups` управляют списком полей;
-  `orderBy`/`groupBy` — хеш `поле -> asc|desc` или SQL-выражение.
+  выражение; `selectFields` задаёт SQL-список полей, а `selectFieldsGroups` —
+  список имён групп полей (`split[,;lv]`, фильтрация `_filterFieldsByGroups`),
+  не SQL-выражение; `orderBy`/`groupBy` — хеш `поле -> asc|desc` или
+  SQL-выражение.
 - `$self.TE` — table expression (алиас таблицы для SQL), элементы полей —
   `$self.fieldName`; используй их в `$.expression[...]` и сыром SQL.
 - Скоупы: `^addScope[name;$options]` добавляет набор условий, который затем

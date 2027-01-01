@@ -22,6 +22,9 @@
 
 ### Изменено
 
+- `parser3-pf2`: уточнено, что `selectFieldsGroups` в опциях ORM задаёт список
+  имён групп полей (`split[,;lv]`, фильтрация `_filterFieldsByGroups`), а не
+  SQL-выражение, и не входит в SQL-контекст `pf2.sql-orm-options`.
 - `parser3-apus`: ключи `apus/crypto:tokenInfo` `ivlen`, `taglen`, `bodylen`
   переименованы в `ivLen`, `tagLen`, `bodyLen` без алиасов.
 - `parser3-apus`: `apus/crypto` отклоняет нестроковые `$.mode`, `$.format`

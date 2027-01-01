@@ -722,6 +722,54 @@ describe('SQL semantic tokens fixtures', () => {
     expect(line2.map((t) => t.text.toLowerCase())).toContain('select');
   });
 
+  it('keeps selectFieldsGroups out of SQL options and preserves the select guard with heuristic disabled', () => {
+    const code = [
+      '@main[]',
+      '^ct.all[$.selectFieldsGroups[services]]',
+      '^ct.all[$.selectFields[distinct $self.id]]',
+      '^x.select[k;from]($v)[$.selectFieldsGroups[services]]',
+    ].join('\n');
+    const { dir, ws } = setupProject(
+      { 'main.p': code },
+      {
+        schemaVersion: 1,
+        settings: { sql: { defaultDialect: 'any', heuristic: { enabled: false } } },
+      },
+    );
+    const snapshot = ws.getProjects()[0].getSnapshot();
+    const ormOptions = snapshot.sqlRuleById.get('pf2.sql-orm-options');
+    expect(ormOptions?.match.kind).toBe('option');
+    if (ormOptions?.match.kind === 'option') {
+      expect(ormOptions.match.optionKeys).toContain('selectFields');
+    }
+    for (const rule of snapshot.sqlRules) {
+      if (rule.match.kind === 'option' && rule.match.callMethods.includes('select')) {
+        expect(rule.match.optionKeys).not.toContain('selectFieldsGroups');
+      }
+    }
+    const tokens = tokensFor(ws, path.join(dir, 'main.p'));
+    const sqlTypes = new Set(['keyword', 'string', 'number', 'comment', 'operator']);
+    const lineTokens = (line: number) => tokens.filter((token) => token.line === line);
+    expect(
+      tokens.filter(
+        (token) =>
+          token.line === 1 && token.text.includes('services') && sqlTypes.has(token.type),
+      ),
+    ).toEqual([]);
+    expect(lineTokens(1).filter((token) => sqlTypes.has(token.type))).toEqual([]);
+    expect(
+      lineTokens(2).some(
+        (token) => token.type === 'keyword' && token.text.toLowerCase() === 'distinct',
+      ),
+    ).toBe(true);
+    expect(
+      lineTokens(3).some(
+        (token) => token.type === 'keyword' && token.text.toLowerCase() === 'from',
+      ),
+    ).toBe(false);
+    expect(lineTokens(3).filter((token) => sqlTypes.has(token.type))).toEqual([]);
+  });
+
   it('applies project rules with files/dialect/disable and settings.sql include/exclude', () => {
     const { dir, ws } = setupProject(
       {
