@@ -1912,30 +1912,19 @@ function isSwitchCaseSquareArgument(call: CallSite, range: Range): boolean {
   );
 }
 
-function isInsideSwitchCaseSquareArgument(parsed: ParseResult, range: Range): boolean {
-  for (const call of parsed.symbols.calls) {
-    if (call.range.start > range.start || call.range.end < range.end) continue;
-    if (isSwitchCaseSquareArgument(call, range)) return true;
-  }
-  return false;
-}
-
-function enclosingCallForRange(parsed: ParseResult, range: Range): CallSite | undefined {
-  let best: CallSite | undefined;
+// Для round-условий сохраняется прежняя семантика ближайшего вызова,
+// а square-условия main-вызовов switch/case ищутся на любой глубине.
+function isInsideDirectConditionArgument(parsed: ParseResult, range: Range): boolean {
+  let nearest: CallSite | undefined;
   for (const call of parsed.symbols.calls) {
     if (call.range.start > range.start || call.range.end < range.end) continue;
     if (call.range.start === range.start && call.range.end === range.end) continue;
-    if (!best || call.range.end - call.range.start < best.range.end - best.range.start) {
-      best = call;
+    if (isSwitchCaseSquareArgument(call, range)) return true;
+    if (!nearest || call.range.end - call.range.start < nearest.range.end - nearest.range.start) {
+      nearest = call;
     }
   }
-  return best;
-}
-
-function isInsideDirectConditionArgument(parsed: ParseResult, range: Range): boolean {
-  const enclosing = enclosingCallForRange(parsed, range);
-  if (enclosing && isRoundConditionArgument(enclosing, range)) return true;
-  return isInsideSwitchCaseSquareArgument(parsed, range);
+  return !!nearest && isRoundConditionArgument(nearest, range);
 }
 
 function isHtmlTaintCall(call: CallSite): boolean {
