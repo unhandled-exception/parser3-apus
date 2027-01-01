@@ -27,6 +27,16 @@
 
 ### Исправлено
 
+- `Charset::calc_escaped_length_UTF8()`/`calc_JSON_escaped_length_UTF8()`
+  учитывают фактический размер записи `escape`/`escape_JSON`: для malformed
+  последовательностей, декодируемых выше U+FFFF, резервируется 12 байт под
+  surrogate pair. Переполнение буфера и `Charset::escape buffer overflow` на
+  `\xEF\xFF\xFF` и других невалидных входах устранены; вывод на валидном
+  UTF-8 и однобайтных charset-ах не изменился. Убраны обходные ограничения
+  `#809` в тестах, добавлены проверки `calc_*` на malformed/legacy/truncated
+  входах и untaint `L_HTTP_COOKIE`/`L_JSON` с не-UTF-8 client; обновлены
+  `docs/parser3-diff.md`, добавлен standalone-патч `0014-escape-malformed-utf8`,
+  его описания `.md`/`.textile` и строка в `upstream-patches/README.md` (#809).
 - `skipUTF8Char()`, `lengthUTF8()`, `getUTF8BytePos()` и `getUTF8CharPos()`
   больше не читают за границей `srcEnd` на обрезанном в конце UTF-8:
   проверка границы и длины последовательности выполняется до доступа

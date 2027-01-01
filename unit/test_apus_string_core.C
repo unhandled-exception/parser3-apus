@@ -1453,29 +1453,33 @@ static void test_charset_extended() {
 	for(int source_kind=0; source_kind<2; source_kind++) {
 		Charset& source_charset=source_kind ? pa_charsets.get_direct("WINDOWS-1251") : utf8;
 		for(int byte=0; byte<256; byte++) {
-			// Полные невалидные UTF-8 для escape отслеживаются в #809.
-			if(!source_kind && byte>=0xC0 && byte<=0xDF)
-				continue;
 			std::string input("A", 1);
 			input.push_back((char)byte);
 			input.push_back('B');
 			String::C source(input.data(), input.size());
 			String::C escaped=Charset::escape(source, source_charset);
 			CHECK(valid_percent_output(std::string(escaped.str, escaped.length), byte==0));
+			CHECK_EQ(Charset::calc_escaped_length(source, source_charset), escaped.length);
 			String::C json=Charset::escape_JSON(source, source_charset);
 			CHECK(valid_json_string(std::string(json.str, json.length)));
+			CHECK_EQ(Charset::calc_JSON_escaped_length(source, source_charset), json.length);
 		}
 	}
 
-	// Невалидный UTF-8 для escape отслеживается в #809; байты не-UTF-8 проверяются сейчас.
+	// Malformed, legacy и обрезанный UTF-8 проверяются для UTF-8 и однобайтного charset-а.
 	Charset& source_charset=pa_charsets.get_direct("WINDOWS-1251");
+	Charset* sources[]={ &utf8, &source_charset };
 	for(size_t i=0; i<sizeof(malformed_utf8)/sizeof(malformed_utf8[0]); i++) {
 		try {
 			String::C source(malformed_utf8[i].data(), malformed_utf8[i].size());
-			String::C escaped=Charset::escape(source, source_charset);
-			CHECK(valid_percent_output(std::string(escaped.str, escaped.length)));
-			String::C json=Charset::escape_JSON(source, source_charset);
-			CHECK(valid_json_string(std::string(json.str, json.length)));
+			for(Charset* charset: sources) {
+				String::C escaped=Charset::escape(source, *charset);
+				CHECK(valid_percent_output(std::string(escaped.str, escaped.length)));
+				CHECK_EQ(Charset::calc_escaped_length(source, *charset), escaped.length);
+				String::C json=Charset::escape_JSON(source, *charset);
+				CHECK(valid_json_string(std::string(json.str, json.length)));
+				CHECK_EQ(Charset::calc_JSON_escaped_length(source, *charset), json.length);
+			}
 		} catch(const Exception& e) {
 			CHECK(false);
 		}
@@ -1503,18 +1507,6 @@ static void test_charset_extended() {
 	CHECK_EQ(bytes(Charset::escape(String::Body("a<b"), utf8)), std::string("a%3Cb"));
 	CHECK_EQ(bytes(Charset::escape_JSON(String::Body("a<b"), utf8)), std::string("a<b"));
 	CHECK_EQ(bytes(Charset::escape_JSON(String::Body(""), utf8)), std::string(""));
-	// Полные невалидные 2/3-байтные последовательности, переполняющие escape,
-	// отслеживаются в #809; legacy 5–6-байтные здесь укладываются в 12 байт.
-	static const std::string legacy_escape[]={
-		std::string("\xF8\x88\x80\x80\x80", 5), std::string("\xFC\x84\x80\x80\x80\x80", 6)
-	};
-	for(size_t i=0; i<sizeof(legacy_escape)/sizeof(legacy_escape[0]); i++) {
-		String::C src(legacy_escape[i].data(), legacy_escape[i].size());
-		String::C escaped=Charset::escape(src, utf8);
-		CHECK(valid_percent_output(std::string(escaped.str, escaped.length)));
-		String::C json=Charset::escape_JSON(src, utf8);
-		CHECK(valid_json_string(std::string(json.str, json.length)));
-	}
 }
 
 static void test_charset_calc_lengths() {
@@ -1608,8 +1600,7 @@ static void test_security_oracle_extended() {
 		CHECK(language_oracle_ok(lang, input, out));
 	}
 
-	// Все 256 байт во всех контекстах инъекций (NUL проверяется отдельно ниже,
-	// полный невалидный UTF-8 для escape отслеживается в #809).
+	// Все 256 байт во всех контекстах инъекций (NUL проверяется отдельно ниже).
 	for(int byte=1; byte<=255; byte++) {
 		std::string input;
 		input.push_back('A');
@@ -1617,8 +1608,6 @@ static void test_security_oracle_extended() {
 		input.push_back('B');
 		for(size_t l=0; l<sizeof(all_langs)/sizeof(all_langs[0]); l++) {
 			String::Language lang=all_langs[l];
-			if((lang&~String::L_OPTIMIZE_BIT)==String::L_HTTP_COOKIE && byte>=0xC0 && byte<=0xDF)
-				continue; // #809
 			SQL_Connection* connection=lang==String::L_SQL ? &sql.connection : 0;
 			String source=make_cord_string(input, String::L_TAINTED);
 			std::string out=bytes(source.cstr_to_string_body_untaint(lang, connection, &cs));
@@ -1636,13 +1625,19 @@ static void test_security_oracle_extended() {
 	CHECK_EQ(untainted(ff_input, String::L_JS, &cs), ff_js);
 	CHECK_EQ(untainted(ff_input, String::L_JSON, &cs), ff_input);
 
+	// Полный malformed UTF-8 проходит через untaint L_HTTP_COOKIE и L_JSON с не-UTF-8 client.
+	const std::string malformed_three("\xEF\xFF\xFF", 3);
+	String malformed_source=make_cord_string(malformed_three, String::L_TAINTED);
+	std::string malformed_cookie=bytes(malformed_source.cstr_to_string_body_untaint(String::L_HTTP_COOKIE, 0, &cs1251));
+	CHECK(language_oracle_ok(String::L_HTTP_COOKIE, malformed_three, malformed_cookie));
+	std::string malformed_json=bytes(malformed_source.cstr_to_string_body_untaint(String::L_JSON, 0, &cs1251));
+	CHECK(language_oracle_ok(String::L_JSON, malformed_three, malformed_json));
+
 	// Обрезанный, legacy 5–6-байтный, surrogate и overlong UTF-8 безопасны.
 	for(size_t i=0; i<sizeof(malformed_utf8)/sizeof(malformed_utf8[0]); i++) {
 		const std::string& input=malformed_utf8[i];
 		for(size_t l=0; l<sizeof(all_langs)/sizeof(all_langs[0]); l++) {
 			String::Language lang=all_langs[l];
-			if((lang&~String::L_OPTIMIZE_BIT)==String::L_HTTP_COOKIE && (i==3 || i==5))
-				continue; // Charset::escape на невалидном UTF-8 — #809
 			SQL_Connection* connection=lang==String::L_SQL ? &sql.connection : 0;
 			String source=make_cord_string(input, String::L_TAINTED);
 			std::string out=bytes(source.cstr_to_string_body_untaint(lang, connection, &cs));
