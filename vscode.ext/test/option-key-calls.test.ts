@@ -1101,6 +1101,11 @@ describe('option-key comments and local hash ordering', () => {
         '  ]',
         '  ^Target:method[$lSpace]',
         '  ^Target:method[$.limit(1) $.ключ(2)]',
+        '  $lLeadUnion[^hash::create[',
+        '# $.leadUnionComment(1)',
+        '    $.limit(1) $.bogusLeadUnion(2)',
+        '  ]]',
+        '  ^Target:method[$lLeadUnion]',
         '  $result[ok]',
         '',
       ].join('\n'),
@@ -1119,7 +1124,7 @@ describe('option-key comments and local hash ordering', () => {
         expect.stringContaining('«aOptions.bogusUnion»'),
         expect.stringContaining('«aOptions.bogusSpace»'),
         expect.stringContaining('«aOptions.ключ»'),
-        expect.stringContaining('«aOptions.inner»'),
+        expect.stringContaining('«aOptions.bogusLeadUnion»'),
       ]),
     );
     const limt = messages.find((message) => message.includes('«aOptions.limt»'));

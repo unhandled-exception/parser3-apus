@@ -348,7 +348,8 @@ function isOptionKeyCharCode(code: number): boolean {
     (code >= 65 && code <= 90) ||
     (code >= 97 && code <= 122) ||
     code === 45 ||
-    code === 95
+    code === 95 ||
+    code >= 0x80
   );
 }
 
@@ -524,17 +525,26 @@ export function parameterOptionEntries(
     commentRangesIn(file, range),
   );
   const entries = parameter.optionEntries ?? [];
-  const entriesCoverExpected =
-    entries.length > 0 &&
-    expected.every((literal) =>
-      entries.some(
-        (entry) =>
-          entry.key === literal.key &&
-          entry.keyRange.start === literal.range.start &&
-          entry.keyRange.end === literal.range.end,
-      ),
-    );
-  if (entriesCoverExpected) return entries;
+  const signature = (keys: Array<{ key: string; start: number; end: number }>): string =>
+    keys
+      .map((entry) => `${entry.key}@${entry.start}-${entry.end}`)
+      .sort()
+      .join('|');
+  const expectedSignature = signature(
+    expected.map((entry) => ({
+      key: entry.key,
+      start: entry.range.start,
+      end: entry.range.end,
+    })),
+  );
+  const entrySignature = signature(
+    entries.map((entry) => ({
+      key: entry.key,
+      start: entry.keyRange.start,
+      end: entry.keyRange.end,
+    })),
+  );
+  if (expected.length > 0 && expectedSignature === entrySignature) return entries;
   if (expected.length === 0 && entries.length === 0) return [];
   return expected.map((entry) => {
     const matched = entries.find(
@@ -946,8 +956,9 @@ function analyzeMethodBody(
             hasTracked = true;
             continue;
           }
-          const keys = literalKeysWithComments(file, text, argInfos[argIndex]!.start);
-          if (keys.length > 0 && text.trimStart().startsWith('$.')) {
+          const argStart = argInfos[argIndex]!.start;
+          const keys = literalKeysWithComments(file, text, argStart);
+          if (keys.length > 0 && startsWithHashLiteral(file, text, argStart)) {
             literalKeys.push(...keys);
             continue;
           }
@@ -1529,7 +1540,10 @@ function computeLocalHashKeys(
               state.open = true;
               state.touched = true;
             }
-          } else if (argTexts.length === 1 && argTexts[0]!.startsWith('$.')) {
+          } else if (
+            argTexts.length === 1 &&
+            startsWithHashLiteral(file, argTexts[0]!, argInfos[0]!.start)
+          ) {
             addKeysFromLiteral(state, argTexts[0]!, argInfos[0]!.start);
           } else {
             state.open = true;
@@ -1544,7 +1558,7 @@ function computeLocalHashKeys(
             const sourceName = variableReferenceName(info.text);
             if (sourceName) {
               if (!copyFrom(sourceName)) state.open = true;
-            } else if (info.text.startsWith('$.')) {
+            } else if (startsWithHashLiteral(file, info.text, info.start)) {
               addKeysFromLiteral(state, info.text, info.start);
             } else if (info.text) {
               state.open = true;
