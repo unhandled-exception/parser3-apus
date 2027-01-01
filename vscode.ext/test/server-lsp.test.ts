@@ -2932,6 +2932,90 @@ describe('LSP server over stdio', () => {
       );
       expect(restoreClosedIndex).toBeGreaterThan(lastProgressIndex);
       expect(client.messages[restoreClosedIndex].params.diagnostics).toEqual([]);
+
+      const afterCancel = await client.request('parser3-apus/lintWorkspace', {});
+      expect(afterCancel.error).toBeUndefined();
+      expect(afterCancel.result.cancelled).toBe(false);
+      expect(afterCancel.result.summary.checkedFiles).toBe(161);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('runs one active lintWorkspace scan and cancels concurrent requests without touching it', async () => {
+    const dir = tmpDir();
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 20; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    for (let i = 0; i < 160; i++) {
+      const suffix = String(i).padStart(3, '0');
+      fs.writeFileSync(path.join(dir, `f${suffix}.p`), badText(`F${suffix}`));
+    }
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      const { id: activeId, response: activeResponse } = client.startRequest(
+        'parser3-apus/lintWorkspace',
+        {},
+      );
+      const progress = await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      expect(progress.totalFiles).toBe(160);
+      const checkedFile = progress.folders[0].files[0];
+      const second = client.startRequest('parser3-apus/lintWorkspace', {});
+      client.cancelRequest(second.id);
+      const secondMessage = await second.response;
+      expect(secondMessage.error).toBeUndefined();
+      expect(secondMessage.result).toEqual({
+        cancelled: true,
+        folders: [],
+        summary: {
+          checkedFiles: 0,
+          problemFiles: 0,
+          problems: 0,
+          errors: 0,
+          warnings: 0,
+          informations: 0,
+        },
+      });
+      expect(
+        client.messages.some((message) => message.kind === 'response' && message.id === activeId),
+      ).toBe(false);
+      expect(client.latestDiagnostics(checkedFile.uri)).toEqual(checkedFile.diagnostics);
+
+      const activeMessage = await activeResponse;
+      expect(activeMessage.error).toBeUndefined();
+      expect(activeMessage.result.cancelled).toBe(false);
+      expect(activeMessage.result.summary.checkedFiles).toBe(160);
+      expect(activeMessage.result.folders[0].files).toHaveLength(160);
+      const progressMessages = client.messages.filter(
+        (message) =>
+          message.kind === 'notification' &&
+          message.method === 'parser3-apus/lintWorkspaceProgress',
+      );
+      expect(progressMessages.length).toBeGreaterThanOrEqual(2);
+      expect(
+        progressMessages.every(
+          (message) =>
+            message.params.totalFiles === 160 && message.params.summary.checkedFiles > 0,
+        ),
+      ).toBe(true);
+
+      const repeat = await client.request('parser3-apus/lintWorkspace', {});
+      expect(repeat.error).toBeUndefined();
+      expect(repeat.result.cancelled).toBe(false);
+      expect(repeat.result.summary.checkedFiles).toBe(160);
     } finally {
       await client.close();
     }

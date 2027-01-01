@@ -100,7 +100,10 @@ export function formatWorkspaceLintProgress(progress: WorkspaceLintProgress): st
 export function formatWorkspaceLintCancelled(
   progress: WorkspaceLintProgress | undefined,
 ): string {
-  return `Проверка отменена: обработано ${progress?.summary.checkedFiles ?? 0} из ${progress?.totalFiles ?? 0}`;
+  if (!progress) {
+    return 'Проверка отменена: обработано 0 из 0. Возможно, уже выполняется другая проверка. Дождитесь её завершения или повторите позже.';
+  }
+  return `Проверка отменена: обработано ${progress.summary.checkedFiles} из ${progress.totalFiles}`;
 }
 
 export function createWorkspaceLintStream(): WorkspaceLintStream {
