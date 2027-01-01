@@ -1,5 +1,6 @@
 import {
   CallSite,
+  CstNode,
   ParseResult,
   positionToOffset,
   Range,
@@ -40,12 +41,18 @@ import { CancellationCheck } from './util';
 const DIRECTIVES = ['CLASS', 'USE', 'BASE', 'OPTIONS'];
 const TEMPLATE_DIRECTIVES = ['base', 'import'];
 
-const IDENT = 'A-Za-zА-Яа-яЁё_';
+const IDENT = 'A-Za-z_\\u0080-\\uFFFF';
+const SEGMENT_SIMPLE = `${IDENT}0-9_-`;
+const SEGMENT_EXPRESSION = `${IDENT}0-9_`;
 const TEMPLATE_DIRECTIVE_LINE_RE = new RegExp(`^#@[${IDENT}0-9_-]*$`);
 const DIRECTIVE_LINE_RE = new RegExp(`^@[${IDENT}0-9_-]*$`);
-const DOLLAR_CHAIN_RE = new RegExp(
-  `(\\$[${IDENT}][${IDENT}0-9_-]*(?:\\.[${IDENT}0-9_-]*)*|\\$\\.[${IDENT}0-9_-]*|\\$)$`,
-);
+function dollarChainRe(segmentChars: string): RegExp {
+  return new RegExp(
+    `(\\$[${IDENT}][${segmentChars}]*(?:\\.[${segmentChars}]*)*|\\$\\.[${segmentChars}]*(?:\\.[${segmentChars}]*)*|\\$)$`,
+  );
+}
+const DOLLAR_CHAIN_RE = dollarChainRe(SEGMENT_SIMPLE);
+const DOLLAR_CHAIN_EXPRESSION_RE = dollarChainRe(SEGMENT_EXPRESSION);
 const CALL_TAIL_RE = new RegExp(`^[${IDENT}0-9_./:-]*$`);
 const CONSTRUCTOR_CALL_RE = new RegExp(`^([${IDENT}][${IDENT}0-9_/-]*)::([${IDENT}0-9_-]*)$`);
 const STATIC_CALL_RE = new RegExp(`^([${IDENT}][${IDENT}0-9_/-]*):([${IDENT}0-9_-]*)$`);
@@ -342,6 +349,42 @@ function completionTypeNames(types: StaticValue[]): string[] {
 
 function currentClassAt(file: IndexedFile, offset: number): string {
   return classNameAt(file.parse, offset);
+}
+
+function isExpressionContextAt(
+  file: IndexedFile,
+  offset: number,
+  isCancelled?: CancellationCheck,
+): boolean {
+  let expression = false;
+  const visit = (node: CstNode): void => {
+    if (isCancelled?.() || offset <= node.start || offset > node.end) return;
+    if (offset === node.end && node.end < file.text.length) {
+      const last = file.text[node.end - 1];
+      if (last === ')' || last === ']' || last === '}') return;
+    }
+    if (node.type === 'ArgumentGroup') {
+      const syntax = node.detail?.syntax;
+      if (syntax === 'round') expression = true;
+      else if (syntax === 'square' || syntax === 'curly') expression = false;
+    } else if (
+      node.type === 'RoundConstructor' ||
+      node.type === 'ExpressionGroup'
+    ) {
+      expression = true;
+    } else if (
+      node.type === 'SquareConstructor' ||
+      node.type === 'CurlyConstructor' ||
+      node.type === 'CodeBlock'
+    ) {
+      expression = false;
+    }
+    for (const child of node.children) {
+      if (child.node) visit(child.node);
+    }
+  };
+  visit(file.parse.root);
+  return expression;
 }
 
 function insideCommentOrString(linePrefix: string): boolean {
@@ -680,7 +723,8 @@ function parseVariableReceiver(
   startOffset: number,
 ): { occurrence: VariableOccurrence; propertyChain: string[] } | undefined {
   if (!raw.startsWith('$')) return undefined;
-  const normalized = raw === '$' || raw === '$.' ? '$self' : raw;
+  const normalized =
+    raw === '$' || raw === '$.' ? '$self' : raw.startsWith('$.') ? `$self${raw.slice(1)}` : raw;
   const segments = normalized.slice(1).split('.');
   const rawName = segments[0] ?? '';
   if (!rawName) return undefined;
@@ -865,7 +909,13 @@ function completionContext(
     return staticFieldPathCompletionItems(project, file, offset, staticFieldCompletion);
   }
 
-  const dollarMatch = DOLLAR_CHAIN_RE.exec(linePrefix);
+  const simpleDollarMatch = DOLLAR_CHAIN_RE.exec(linePrefix);
+  const dollarMatch =
+    simpleDollarMatch &&
+    simpleDollarMatch[0].includes('-') &&
+    isExpressionContextAt(file, offset, isCancelled)
+      ? DOLLAR_CHAIN_EXPRESSION_RE.exec(linePrefix)
+      : simpleDollarMatch;
   if (dollarMatch) {
     const raw = dollarMatch[0];
     const renderHash = insideRenderHash(file, offset);

@@ -241,6 +241,26 @@ function createSyntheticWorkspace() {
       '',
     ].join('\n'),
   );
+  const shortCompletionPath = path.join(root, 'src/models/short_completion.p');
+  writeFile(
+    root,
+    'src/models/short_completion.p',
+    [
+      '@USE',
+      'models/orm.p',
+      '@CLASS',
+      'ShortCompletion',
+      '@OPTIONS',
+      'locals',
+      '@create[]',
+      '  $self.child[^ShortCompletion::create[]]',
+      '  $self.a[^BaseModel::create[]]',
+      '@run[]',
+      '  $.child.',
+      '  $.child.a.',
+      '',
+    ].join('\n'),
+  );
   const passThroughCalls = [];
   for (let i = 0; i < 20; i++) {
     passThroughCalls.push('  ^self.consume[$lForward]', '  ^self.acceptExtra[$lForward]');
@@ -385,6 +405,7 @@ function createSyntheticWorkspace() {
     dynamicPath: path.join(root, 'src/dynamic_paths.p'),
     commandTargetPath: path.join(root, 'src/commands/bench_command.p'),
     moduleHostPath,
+    shortCompletionPath,
     cleanup: () => fs.rmSync(parent, { recursive: true, force: true }),
     files,
   };
@@ -1433,6 +1454,34 @@ async function main() {
           repeats,
         );
         console.log(`self completion items: ${selfItems.length}`);
+      }
+    }
+
+    if (fixture.shortCompletionPath) {
+      const shortProject = workspace.findProjectForPath(fixture.shortCompletionPath);
+      const shortFile = shortProject?.getFile(fixture.shortCompletionPath);
+      if (shortProject && shortFile) {
+        for (const [label, needle] of [
+          ['getCompletions(short $. child)', '$.child.'],
+          ['getCompletions(short $. child.a)', '$.child.a.'],
+        ]) {
+          const offset = shortFile.text.indexOf(needle) + needle.length;
+          counters.collectDiagnostics = 0;
+          counters.buildVariableIndex = 0;
+          const items = await measure(
+            label,
+            () =>
+              getCompletions(
+                workspace,
+                shortFile.uri,
+                offsetToPosition(shortFile.text, offset),
+              ),
+            repeats,
+          );
+          console.log(
+            `short completion (${needle}) counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; items=${items.length}`,
+          );
+        }
       }
     }
 
