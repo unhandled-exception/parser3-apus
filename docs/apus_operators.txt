@@ -8,11 +8,11 @@ apus/crypto
     ^apus/crypto:aesEncrypt[data;secret[;options]]
         encrypts string, text file or binary file, returns tainted base64url
         secret is normalized from source charset to UTF-8 before HKDF-SHA256; unmappable bytes and invalid UTF-8 are rejected with apus.crypto.argument.invalid without the secret value
-        $.mode[gcm|cbc] default gcm
-        $.bits(128|192|256) AES key size, default 256
-        $.format[base64url|base64] default base64url (no padding, URL/JSON safe);
+        $.mode[gcm|cbc] default = gcm
+        $.bits(128|192|256) AES key size, default = 256
+        $.format[base64url|base64] default = base64url (no padding, URL/JSON safe);
         base64 emits the standard alphabet with padding
-        $.charset[charset] payload charset, default UTF-8; not allowed for binary
+        $.charset[charset] payload charset, default = UTF-8; not allowed for binary
         non-string mode/format/charset -> static apus/crypto: errors without input echo
         AES key is derived from secret by HKDF-SHA256; IV/nonce is random and stored in envelope
         String with \x00 is rejected; encrypt such data as a binary file
@@ -27,8 +27,8 @@ apus/crypto
     ^apus/crypto:gostEncrypt[data;secret[;options]]
         encrypts string, text file or binary file with GOST Kuznyechik-MGM (algo=3); returns tainted P3C token
         secret is normalized from source charset to UTF-8 before HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV); unmappable bytes and invalid UTF-8 are rejected with apus.crypto.argument.invalid without the secret value
-        $.format[base64url|base64] default base64url; base64 emits the standard alphabet with padding
-        $.charset[charset] payload charset, default UTF-8; not allowed for binary
+        $.format[base64url|base64] default = base64url; base64 emits the standard alphabet with padding
+        $.charset[charset] payload charset, default = UTF-8; not allowed for binary
         non-string format/charset -> static apus/crypto: errors without input echo
         mode/bits/algo/cipher options are not accepted -> apus/crypto: called with invalid option
         IV/nonce is random 16 bytes (MGM ICN, high bit cleared); header is AAD; tag 16; empty plaintext is allowed
@@ -46,7 +46,7 @@ apus/crypto
         computes message digest or HMAC (RFC 2104) over string or VFile data; result: file format is tainted, hex/base64 are clean (like math:digest)
         algorithms: md5, sha1, sha256, sha512, streebog-256, streebog-512 (via EVP_MD_fetch names MD5, SHA1, SHA256, SHA512, md_gost12_256, md_gost12_512)
         md5 and sha1 are weak, kept for parity with math:digest only; streebog-* use gostprov and fail closed with apus/crypto: GOST provider is not available
-        $.format[hex|base64|file] default hex (lowercase); base64 is standard alphabet with padding, no wrap; file is binary VFile
+        $.format[hex|base64|file] default = hex (lowercase); base64 is standard alphabet with padding, no wrap; file is binary VFile
         $.hmac[key|file] HMAC key string or VFile; empty key is allowed, keys longer than the block are hashed per RFC 2104
         unknown algorithm/format/option and wrong data/hmac types -> static apus/crypto: errors without echoing input
         option values are executed as code; ^break/^continue/^return are not allowed in them; a changed options hash is an error

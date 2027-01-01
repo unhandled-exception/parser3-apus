@@ -1,6 +1,6 @@
 Apus additions for built-in Parser3 classes
     clarifications, closed option sets and fork additions for built-in Parser3 classes
-    overlay markers: `options closed` closes an upstream open option set; `options only` keeps upstream signature and parameters; `description override` replaces the upstream method description
+    overlay markers: `options closed` closes an upstream open option set; `description override` replaces the upstream method description; `options only` keeps the method options. For `options only` methods the signature source priority is: a square, brace or round signature from the fork overlays (`docs/operators_additions.txt`, `docs/apus_operators.txt`) without whitespace, `$`, `://`, uppercase letters, reserved words `array`, `hash`, `object`, `system`, `user`, or tokens not starting with a letter or containing characters outside letters, digits, `_` and `-`, then a C++ comment, then upstream prose. Without a higher-priority source the upstream signature and parameters stay. For other methods a C++ comment supplies a missing signature or replaces a `$var[^...]` example, while an existing signature stays
     static field markers: `type <type>` sets the field type; `key <name> [type]` adds a hash key; `fields open` marks a class with dynamic field names
     Russian version: docs/operators_additions.ru.txt
 
@@ -142,7 +142,7 @@ file
     ^file:delete[filename]
         options only
         $.keep-empty-dirs[bool] keep parent directories left empty after deletion
-        $.exception[bool] raise an exception if the file is missing (default true)
+        $.exception[bool] raise an exception if the file is missing (default = true)
         options closed
     ^file:move[oldfilename;newfilename]
         options only
@@ -199,7 +199,7 @@ json
     ^json:string[system or user object]
         options only
         $.one-line(false) print JSON without newlines and indentation
-        $.array[object|array|compact] format for arrays, default object
+        $.array[object|array|compact] format for arrays, default = object
         any other key whose value is a method with three parameters is a custom type handler
         ...
 
