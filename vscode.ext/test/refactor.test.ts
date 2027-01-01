@@ -500,10 +500,27 @@ describe('rename', () => {
     expect(hostAfterModule).toContain('^forms.ping[]');
     expect(hostAfterModule).toContain('^self.forms.ping[]');
 
-    expect(prepare(ws, host, '^exported.transaction', 0, 1)).toBeNull();
-    expect(
-      prepare(ws, host, '^self.exported.transaction', 0, '^self.'.length),
-    ).toBeNull();
+    const exportedPrepared = prepare(ws, host, '^exported.transaction', 0, 1);
+    expect(exportedPrepared?.placeholder).toBe('exported');
+    const selfExportedPrepared = prepare(
+      ws,
+      host,
+      '^self.exported.transaction',
+      0,
+      '^self.'.length,
+    );
+    expect(selfExportedPrepared?.placeholder).toBe('exported');
+    const hostText = fs.readFileSync(host, 'utf8');
+    for (const prepared of [exportedPrepared, selfExportedPrepared]) {
+      expect(prepared).not.toBeNull();
+      if (!prepared) continue;
+      expect(
+        hostText.slice(
+          positionToOffset(hostText, prepared.range.start),
+          positionToOffset(hostText, prepared.range.end),
+        ),
+      ).toBe('exported');
+    }
   });
 
   it('F34: rename класса обновляет classDef-литералы вне assignModule', () => {

@@ -149,6 +149,74 @@ function modulePropertyLocations(
   return locations;
 }
 
+function classDefPathReferences(
+  project: ProjectIndex,
+  targetPath: string,
+  isCancelled?: CancellationCheck,
+): TextRangeLocation[] {
+  const locations: TextRangeLocation[] = [];
+  for (const binding of project.getModuleBindings(isCancelled)) {
+    if (isCancelled?.()) return [];
+    const classDef = binding.classDef;
+    if (classDef?.targetPath === targetPath && classDef.pathRange) {
+      locations.push(locationAt(binding.file, classDef.pathRange));
+    }
+  }
+  for (const literal of project.getClassDefLiterals(isCancelled)) {
+    if (isCancelled?.()) return [];
+    if (
+      literal.classDef.targetPath === targetPath &&
+      literal.classDef.pathRange
+    ) {
+      locations.push(locationAt(literal.file, literal.classDef.pathRange));
+    }
+  }
+  return dedupeLocations(locations);
+}
+
+function moduleBindingReferences(
+  project: ProjectIndex,
+  target: NonNullable<ReturnType<ProjectIndex['findModuleBinding']>>,
+  includeDeclaration: boolean,
+  isCancelled?: CancellationCheck,
+): TextRangeLocation[] {
+  const locations: TextRangeLocation[] = [];
+  if (includeDeclaration) locations.push(locationAt(target.file, target.range));
+  for (const candidateFile of project.getFiles()) {
+    if (isCancelled?.()) return [];
+    for (const occurrence of candidateFile.parse.symbols.variables) {
+      if (occurrence.rawName !== 'self' || occurrence.propertyChain.length === 0) continue;
+      const range = occurrence.propertyNameRanges[0];
+      const name = occurrence.propertyChain[0];
+      if (!range || !name) continue;
+      if (project.isDynamicOffset(candidateFile, range.start)) continue;
+      const className = classNameAt(candidateFile.parse, occurrence.range.start);
+      const binding = project.findModuleBinding(className, name);
+      if (binding === target) locations.push(locationAt(candidateFile, range));
+    }
+    for (const call of candidateFile.parse.symbols.calls) {
+      if (call.staticField || !call.receiverSegments) continue;
+      if (call.receiverSegments.length === 1 && call.receiverRange) {
+        const resolution = project.resolveBareReceiverProperty(candidateFile, call);
+        if (resolution?.modules.some((entry) => entry.binding === target)) {
+          locations.push(locationAt(candidateFile, call.receiverRange));
+        }
+        continue;
+      }
+      if (call.receiverSegments.length < 2) continue;
+      const resolved = project.resolveChainPropertyTargets(candidateFile, call, 1);
+      if (!resolved.some((entry) => entry.binding === target)) continue;
+      const range = call.receiverRange;
+      const segment = call.receiverSegments[1];
+      if (!range || !segment) continue;
+      const start = candidateFile.text.indexOf(segment, range.start);
+      if (start < 0) continue;
+      locations.push(locationAt(candidateFile, { start, end: start + segment.length }));
+    }
+  }
+  return dedupeLocations(locations);
+}
+
 function coreDefinitionLocations(project: ProjectIndex): TextRangeLocation[] {
   return project
     .getCoreDefinitionLocations()
@@ -1303,11 +1371,29 @@ function collectReferences(
       project.getTemplateContextReferenceLocations(templateSymbol.key, includeDeclaration),
     );
   }
-  if (project.findModuleClassDefAt(file, offset)) return [];
+  const moduleDef = project.findModuleClassDefAt(file, offset);
+  if (moduleDef) {
+    const binding = moduleDef.binding;
+    if (moduleDef.part === 'class') {
+      return classReferences(project, [binding.className], includeDeclaration, isCancelled);
+    }
+    if (moduleDef.part === 'path') {
+      const targetPath = binding.classDef?.targetPath;
+      return targetPath ? classDefPathReferences(project, targetPath, isCancelled) : [];
+    }
+    return moduleBindingReferences(project, binding, includeDeclaration, isCancelled);
+  }
   const literalHit = project.findClassDefLiteralAt(file, offset);
   if (literalHit) {
     if (literalHit.part === 'class') {
       return classReferences(project, [literalHit.literal.classDef.className], includeDeclaration, isCancelled);
+    }
+    if (literalHit.part === 'path') {
+      return classDefPathReferences(
+        project,
+        literalHit.literal.targetFile.path,
+        isCancelled,
+      );
     }
     return [];
   }
@@ -1411,42 +1497,12 @@ function collectReferences(
   }
   const moduleProperty = moduleVariablePropertyAt(project, file, offset);
   if (moduleProperty?.binding) {
-    const target = moduleProperty.binding;
-    const locations: TextRangeLocation[] = [];
-    if (includeDeclaration) locations.push(locationAt(target.file, target.range));
-    for (const candidateFile of project.getFiles()) {
-      if (isCancelled?.()) return [];
-      for (const occurrence of candidateFile.parse.symbols.variables) {
-        if (occurrence.rawName !== 'self' || occurrence.propertyChain.length === 0) continue;
-        const range = occurrence.propertyNameRanges[0];
-        const name = occurrence.propertyChain[0];
-        if (!range || !name) continue;
-        if (project.isDynamicOffset(candidateFile, range.start)) continue;
-        const className = classNameAt(candidateFile.parse, occurrence.range.start);
-        const binding = project.findModuleBinding(className, name);
-        if (binding === target) locations.push(locationAt(candidateFile, range));
-      }
-      for (const call of candidateFile.parse.symbols.calls) {
-        if (call.staticField || !call.receiverSegments) continue;
-        if (call.receiverSegments.length === 1 && call.receiverRange) {
-          const resolution = project.resolveBareReceiverProperty(candidateFile, call);
-          if (resolution?.modules.some((entry) => entry.binding === target)) {
-            locations.push(locationAt(candidateFile, call.receiverRange));
-          }
-          continue;
-        }
-        if (call.receiverSegments.length < 2) continue;
-        const resolved = project.resolveChainPropertyTargets(candidateFile, call, 1);
-        if (!resolved.some((entry) => entry.binding === target)) continue;
-        const range = call.receiverRange;
-        const segment = call.receiverSegments[1];
-        if (!range || !segment) continue;
-        const start = candidateFile.text.indexOf(segment, range.start);
-        if (start < 0) continue;
-        locations.push(locationAt(candidateFile, { start, end: start + segment.length }));
-      }
-    }
-    return dedupeLocations(locations);
+    return moduleBindingReferences(
+      project,
+      moduleProperty.binding,
+      includeDeclaration,
+      isCancelled,
+    );
   }
   const propertyHit = variablePropertyAt(file, offset);
   if (propertyHit) {

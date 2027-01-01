@@ -7,6 +7,7 @@ import {
 import {
   ChainModuleBinding,
   ChainSegmentResolution,
+  ExportedFieldBinding,
   IndexedFile,
   ProjectIndex,
   ProjectMethodDeclaration,
@@ -56,6 +57,7 @@ type RenameDetection =
       placeholder: string;
       className: string;
       fieldName: string;
+      exported?: boolean;
     }
   | {
       kind: 'property';
@@ -152,6 +154,21 @@ function propertyFromResolution(
   return {
     className: declaration.method.className,
     propertyName: resolution.explicitName,
+  };
+}
+
+function exportedFieldMatches(
+  field: ExportedFieldBinding,
+  className: string,
+  fieldName: string,
+): boolean {
+  return field.className === className && field.fieldName === fieldName;
+}
+
+function exportedFieldNameRange(binding: ExportedFieldBinding): Range {
+  return {
+    start: binding.range.end - binding.fieldName.length,
+    end: binding.range.end,
   };
 }
 
@@ -273,6 +290,17 @@ function detectRename(
           propertyName: target.fieldName,
         };
       }
+      if (target.assignments.length === 0 && target.exportedFields.length > 0) {
+        return {
+          kind: 'field',
+          file,
+          range: fieldRange,
+          placeholder: target.fieldName,
+          className: target.className,
+          fieldName: target.fieldName,
+          exported: true,
+        };
+      }
       return {
         kind: 'static-field',
         file,
@@ -306,6 +334,18 @@ function detectRename(
         placeholder: target.fieldName,
         className: target.className,
         fieldName: target.fieldName,
+      };
+    }
+    if (resolution.exportedFields.length > 0) {
+      const target = resolution.exportedFields[0]!;
+      return {
+        kind: 'field',
+        file,
+        range,
+        placeholder: target.fieldName,
+        className: target.className,
+        fieldName: target.fieldName,
+        exported: true,
       };
     }
     return undefined;
@@ -354,6 +394,18 @@ function detectRename(
           placeholder: target.fieldName,
           className: target.className,
           fieldName: target.fieldName,
+        };
+      }
+      if (resolution.exportedFields.length > 0) {
+        const target = resolution.exportedFields[0]!;
+        return {
+          kind: 'field',
+          file,
+          range,
+          placeholder: target.fieldName,
+          className: target.className,
+          fieldName: target.fieldName,
+          exported: true,
         };
       }
     }
@@ -606,6 +658,18 @@ function detectRename(
               fieldName: target.fieldName,
             };
           }
+          if (resolution.exportedFields.length > 0 && range) {
+            const target = resolution.exportedFields[0]!;
+            return {
+              kind: 'field',
+              file,
+              range,
+              placeholder: target.fieldName,
+              className: target.className,
+              fieldName: target.fieldName,
+              exported: true,
+            };
+          }
         }
       }
       if (call.receiverSegments?.length === 1 && call.receiverRange) {
@@ -633,6 +697,18 @@ function detectRename(
                 range: call.receiverRange,
                 placeholder: target.binding.name,
                 binding: target.binding,
+              };
+            }
+            if (resolution.exportedFields.length > 0) {
+              const target = resolution.exportedFields[0]!;
+              return {
+                kind: 'field',
+                file,
+                range: call.receiverRange,
+                placeholder: target.fieldName,
+                className: target.className,
+                fieldName: target.fieldName,
+                exported: true,
               };
             }
             const fieldTarget =
@@ -806,6 +882,8 @@ function familyHasName(
   for (const cls of family) {
     if (project.findExplicitProperty(cls, name)) return true;
     if (project.findModuleBinding(cls, name)) return true;
+    if (project.getExportedFields(cls).includes(name)) return true;
+    if (project.getCompletionMethodNames(cls).includes(name)) return true;
     if (project.findOrmFieldDeclarations(cls, name).length > 0) return true;
     if (
       [...index.fields.keys()].some((key) => {
@@ -901,6 +979,7 @@ function collectFieldEdits(
   className: string,
   fieldName: string,
   newName: string,
+  exportedTarget: boolean,
   isCancelled?: CancellationCheck,
 ): RawEdit[] {
   const family = classFamily(project, [className], isCancelled);
@@ -908,21 +987,32 @@ function collectFieldEdits(
   const add = (file: IndexedFile, range: Range): void => {
     edits.push({ file, range, newText: newName });
   };
-  for (const declaration of project.getOrmFieldDeclarations(isCancelled)) {
-    if (isCancelled?.()) return [];
-    if (declaration.name === fieldName && family.has(declaration.className)) {
-      add(declaration.file, declaration.range);
+  if (exportedTarget) {
+    const binding = project.getExportedFieldDeclaration(className, fieldName);
+    if (binding) add(binding.file, exportedFieldNameRange(binding));
+  } else {
+    for (const declaration of project.getOrmFieldDeclarations(isCancelled)) {
+      if (isCancelled?.()) return [];
+      if (declaration.name === fieldName && family.has(declaration.className)) {
+        add(declaration.file, declaration.range);
+      }
     }
   }
+  const exportedMatch = (resolution: ChainSegmentResolution): boolean =>
+    resolution.exportedFields.some((field) =>
+      exportedFieldMatches(field, className, fieldName),
+    );
   const fieldMatch = (resolution: ChainSegmentResolution): boolean =>
-    resolution.fields.some(
-      (target) => target.fieldName === fieldName && family.has(target.className),
-    ) ||
-    (resolution.methods.length === 0 &&
-      !resolution.catalogMethod &&
-      resolution.unresolvedFields.some(
-        (target) => target.fieldName === fieldName && family.has(target.className),
-      ));
+    exportedTarget
+      ? exportedMatch(resolution)
+      : resolution.fields.some(
+          (target) => target.fieldName === fieldName && family.has(target.className),
+        ) ||
+        (resolution.methods.length === 0 &&
+          !resolution.catalogMethod &&
+          resolution.unresolvedFields.some(
+            (target) => target.fieldName === fieldName && family.has(target.className),
+          ));
   for (const file of project.getFiles()) {
     if (isCancelled?.()) return [];
     for (const occurrence of file.parse.symbols.variables) {
@@ -931,9 +1021,18 @@ function collectFieldEdits(
         continue;
       }
       if (occurrence.rawName === 'self') {
+        if (exportedTarget) {
+          for (let i = 0; i < occurrence.propertyChain.length; i++) {
+            const resolution = project.resolveVariablePropertySegment(file, occurrence, i);
+            if (!exportedMatch(resolution)) continue;
+            const range = occurrence.propertyNameRanges[i];
+            if (range) add(file, range);
+          }
+          continue;
+        }
         if (occurrence.propertyChain[0] !== fieldName) continue;
-        const className = classNameAt(file.parse, occurrence.range.start);
-        if (!family.has(className)) continue;
+        const occurrenceClass = classNameAt(file.parse, occurrence.range.start);
+        if (!family.has(occurrenceClass)) continue;
         const range = occurrence.propertyNameRanges[0];
         if (range) add(file, range);
         continue;
@@ -982,6 +1081,14 @@ function collectFieldEdits(
           }
         }
       }
+    }
+    if (exportedTarget) {
+      visitStaticFieldUses(project, file, (name, target, range) => {
+        if (name !== fieldName) return;
+        if (!target || target.origin !== 'project') return;
+        if (target.className !== className || target.exportedFields.length === 0) return;
+        add(file, range);
+      });
     }
   }
   return edits;
@@ -1371,6 +1478,7 @@ export function getRenameEdits(
         detection.className,
         detection.fieldName,
         newName,
+        detection.exported === true,
         isCancelled,
       ),
       isCancelled,

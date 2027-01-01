@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { offsetToPosition, parse } from '@parser3-apus/parser';
+import { offsetToPosition, parse, positionToOffset } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
 import { SymbolKind } from 'vscode-languageserver/node';
 import {
@@ -1239,6 +1239,86 @@ describe('navigation', () => {
     });
     expect(links.some((l) => l.target === uriOf(pathOnly))).toBe(true);
     expect(links.some((l) => l.target === uriOf(classOnly))).toBe(true);
+  });
+
+  it('F18b: resolves references on assignModule classDef, path and module name', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const write = (relative: string, text: string): string => {
+      const file = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      return file;
+    };
+    const moduleImpl = write(
+      'models/alpha_target.p',
+      ['@CLASS', 'ModImpl', '@run[]', '  $result[ok]', ''].join('\n'),
+    );
+    const host = write(
+      'host.p',
+      [
+        '@USE',
+        'models/alpha_target.p',
+        '@CLASS',
+        'Host',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  ^self.assignModule[first;models/alpha_target.p@ModImpl]',
+        '  ^self.assignModule[second;models/alpha_target.p]',
+        '  ^sink[models/alpha_target.p@ModImpl]',
+        '@run[]',
+        '  $result[^self.first.run[]]',
+        '  $result2[$self.first.name]',
+        '',
+      ].join('\n'),
+    );
+    const ws = openWorkspace(dir, cfg);
+    const hostText = fs.readFileSync(host, 'utf8');
+    const refTexts = (locations: Array<{ uri: string; range: any }>) =>
+      locations.map((location) => {
+        const target = ws.findFileByUri(location.uri)!;
+        const start = positionToOffset(target.text, location.range.start);
+        const end = positionToOffset(target.text, location.range.end);
+        return `${path.basename(target.path)}:${target.text.slice(start, end)}`;
+      });
+
+    const pathRefs = refs(ws, host, 'models/alpha_target.p', 1, 2);
+    expect(pathRefs).toHaveLength(3);
+    expect(pathRefs.every((location) => location.uri === uriOf(host))).toBe(true);
+    expect(refTexts(pathRefs)).toEqual([
+      'host.p:models/alpha_target.p',
+      'host.p:models/alpha_target.p',
+      'host.p:models/alpha_target.p',
+    ]);
+
+    const classRefs = refs(ws, host, '@ModImpl', 0, 2);
+    expect(classRefs).toHaveLength(new Set(classRefs.map((location) => `${location.uri}:${location.range.start.line}:${location.range.start.character}`)).size);
+    expect(refTexts(classRefs)).toEqual(
+      expect.arrayContaining(['alpha_target.p:ModImpl', 'host.p:ModImpl']),
+    );
+    expect(refTexts(classRefs).filter((text) => text === 'alpha_target.p:ModImpl')).toHaveLength(1);
+    expect(refTexts(classRefs).filter((text) => text === 'host.p:ModImpl').length).toBeGreaterThanOrEqual(2);
+
+    const nameRefs = refs(ws, host, 'first;', 0, 0);
+    expect(nameRefs).toHaveLength(
+      new Set(nameRefs.map((location) => `${location.uri}:${location.range.start.line}:${location.range.start.character}`)).size,
+    );
+    expect(refTexts(nameRefs)).toEqual(
+      expect.arrayContaining(['host.p:first', 'host.p:first', 'host.p:first']),
+    );
+    const hostLines = nameRefs
+      .filter((location) => location.uri === uriOf(host))
+      .map((location) => location.range.start.line);
+    expect(hostLines).toEqual(
+      expect.arrayContaining([
+        hostText.slice(0, hostText.indexOf('assignModule[first;')).split('\n').length - 1,
+        hostText.slice(0, hostText.indexOf('^self.first.run')).split('\n').length - 1,
+        hostText.slice(0, hostText.indexOf('$self.first.name')).split('\n').length - 1,
+      ]),
+    );
+    const withoutDecl = getReferences(ws, uriOf(host), posOf(host, 'first;', 0, 0), false);
+    expect(withoutDecl).toHaveLength(nameRefs.length - 1);
   });
 
   it('F19: resolves core via pfModelChainMixin and builds root models from assignModule', () => {
