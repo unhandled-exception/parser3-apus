@@ -5,7 +5,7 @@
 релизная публикация для macOS arm64 временно приостановлена (ADR 0022,
 `docs/agents/release.md`).
 
-## [Не выпущено]
+## [0.8.0] - 2027-01-01
 
 ### Исправлено
 
@@ -18,6 +18,14 @@
   smoke-проверка `linux-x86_64` в `dist-smoke.sh` (загрузка системного
   `libcurl` с OpenSSL), правило в ADR 0021 и обновлены `lib_src/README.md`,
   `tools/apus/vendored.sh` (#671).
+- `apusNet:parseURL` разбирает порт любой длины без переполнения: снимает
+  ведущие нули, принимает `1..65535`, а порт вне диапазона даёт пустой
+  `port` при разобранном authority; schemeless-эвристика `host:port` работает
+  с длинной записью (#714).
+- `apus/crypto`: расшифровка GCM и Кузнечик-MGM пишет plaintext только
+  после проверки tag и затирает временный буфер; ошибки getter-функций
+  для file-скалярных опций пробрасываются, а неизвестный формат `digest`
+  отклоняется ошибкой класса (#709).
 
 ### Изменено
 
@@ -739,7 +747,7 @@
   после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
-[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.7.1...apus-dev
+[0.8.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/unhandled-exception/parser3-apus/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.5.0...v0.6.0
