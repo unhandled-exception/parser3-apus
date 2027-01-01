@@ -6,7 +6,7 @@ import { pathToFileURL } from 'url';
 import { CompletionItemKind } from 'vscode-languageserver/node';
 import { offsetToPosition, parse } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
-import { WorkspaceManager, getCompletions } from '../packages/server/src';
+import { WorkspaceManager, getCompletions, getHover } from '../packages/server/src';
 import {
   resolveCallOptionModel,
   resolveLocalVariableHashKeys,
@@ -499,6 +499,92 @@ describe('option completion', () => {
       labels(endOf(ws, calls, '^OptModel:run[aName;$.')),
     );
     expect(endOf(ws, calls, '^unknown:method[$.')).toEqual([]);
+  });
+
+  it('completes options for builtin overloads and hovers the method', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const calls = write(
+      dir,
+      'builtin_overloads.p',
+      [
+        '@CLASS',
+        'BuiltinOverloadCalls',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^use[f.p;$.]',
+        '  ^file::load[text;file.p;$.]',
+        '  ^file::load[text;file.p;name;$.]',
+        '  ^file::create[text;file.p;$content;$.]',
+        '  ^table::create{data}[$.]',
+        '  ^table::create[nameless]{data}[$.]',
+        '  ^table::load[f.p;$.]',
+        '  ^table::load[nameless;f.p;$.]',
+        '  ^table::save[f.p;$.]',
+        '  ^table::save[nameless;f.p;$.]',
+        '  ^string::save[f.p;$.]',
+        '  ^string::save[append;f.p;$.]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+
+    const fileCreate = ['charset', 'content-type', 'from-charset', 'mode', 'name', 'to-charset'];
+    const fileLoad = [
+      'any-status',
+      'body',
+      'charset',
+      'cookies',
+      'encloser',
+      'enctype',
+      'form',
+      'headers',
+      'limit',
+      'method',
+      'offset',
+      'omit-post-charset',
+      'password',
+      'response-charset',
+      'separator',
+      'timeout',
+      'user',
+    ];
+    const tableCreate = ['encloser', 'limit', 'offset', 'reverse', 'separator'];
+    const tableLoad = ['encloser', 'separator'];
+    const tableSave = ['bom', 'encloser', 'separator'];
+    const stringSave = ['append', 'bom', 'charset'];
+
+    expect(labels(endOf(ws, calls, '^use[f.p;$.'))).toEqual(['main', 'origin', 'replace']);
+    expect(labels(endOf(ws, calls, '^file::load[text;file.p;$.', 0))).toEqual(fileLoad);
+    expect(labels(endOf(ws, calls, '^file::load[text;file.p;name;$.', 0))).toEqual(fileLoad);
+    expect(labels(endOf(ws, calls, '^file::create[text;file.p;$content;$.', 0))).toEqual(fileCreate);
+    expect(labels(endOf(ws, calls, '^table::create{data}[$.', 0))).toEqual(tableCreate);
+    expect(labels(endOf(ws, calls, '^table::create[nameless]{data}[$.', 0))).toEqual(tableCreate);
+    expect(labels(endOf(ws, calls, '^table::load[f.p;$.', 0))).toEqual(tableLoad);
+    expect(labels(endOf(ws, calls, '^table::load[nameless;f.p;$.', 0))).toEqual(tableLoad);
+    expect(labels(endOf(ws, calls, '^table::save[f.p;$.', 0))).toEqual(tableSave);
+    expect(labels(endOf(ws, calls, '^table::save[nameless;f.p;$.', 0))).toEqual(tableSave);
+    expect(labels(endOf(ws, calls, '^string::save[f.p;$.', 0))).toEqual(stringSave);
+    expect(labels(endOf(ws, calls, '^string::save[append;f.p;$.', 0))).toEqual(stringSave);
+
+    const text = fs.readFileSync(calls, 'utf8');
+    const hoverLine = '  ^string::save[f.p;$.]';
+    const hoverOffset =
+      text.indexOf(hoverLine) +
+      hoverLine.indexOf('^string::') +
+      '^string::'.length;
+    const hover = getHover(ws, uriOf(calls), offsetToPosition(text, hoverOffset));
+    const hoverText =
+      hover && typeof hover.contents === 'object' ? hover.contents.value : '';
+    expect(hoverText).toContain('^string.save[[append;]path]');
+    expect(hoverText).toContain('saves the string to a file');
+    expect(hoverText).toContain('Вид: constructor');
+    expect(hoverText).toContain('Происхождение: каталог (builtin)');
   });
 
   it('tracks open option sets in the model', () => {

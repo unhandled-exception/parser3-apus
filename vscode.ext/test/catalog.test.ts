@@ -896,6 +896,7 @@ MTable::MTable(): Methoded("table") {
               parameters: [{ name: 'a', optional: true }],
               description: 'текст',
               options: [{ name: 'limit', defaultValue: '1', description: 'лимит' }],
+              optionArgumentIndexes: [1, 3],
               optionsOpen: false,
             },
           ],
@@ -918,6 +919,7 @@ MTable::MTable(): Methoded("table") {
 
     const parameters = [{ name: 'a' }];
     const options = [{ name: 'limit' }];
+    const optionArgumentIndexes = [1, 3];
     const snapshot = mergeLayers([
       {
         origin: 'builtin',
@@ -927,7 +929,15 @@ MTable::MTable(): Methoded("table") {
             {
               id: 'class.foo',
               name: 'foo',
-              methods: [{ name: 'bar', callSyntax: 'dynamic', parameters, options }],
+              methods: [
+                {
+                  name: 'bar',
+                  callSyntax: 'dynamic',
+                  parameters,
+                  options,
+                  optionArgumentIndexes,
+                },
+              ],
             },
           ],
         },
@@ -936,11 +946,64 @@ MTable::MTable(): Methoded("table") {
     const method = snapshot.classByName.get('foo')!.methods[0]!;
     expect(method.parameters).toEqual(parameters);
     expect(method.options).toEqual(options);
+    expect(method.optionArgumentIndexes).toEqual(optionArgumentIndexes);
     expect(method.parameters).not.toBe(parameters);
     expect(method.options).not.toBe(options);
+    expect(method.optionArgumentIndexes).not.toBe(optionArgumentIndexes);
     expect(Object.isFrozen(method.parameters)).toBe(true);
     expect(Object.isFrozen(method.options)).toBe(true);
     expect(Object.isFrozen(method.parameters![0])).toBe(true);
+    expect(Object.isFrozen(method.optionArgumentIndexes)).toBe(true);
+  });
+
+  it('rejects invalid optionArgumentIndexes metadata', () => {
+    const cases: Array<{ indexes: unknown; pointer: string }> = [
+      { indexes: [], pointer: '/optionArgumentIndexes' },
+      { indexes: ['1'], pointer: '/optionArgumentIndexes/0' },
+      { indexes: [-1], pointer: '/optionArgumentIndexes/0' },
+      { indexes: [1, 1], pointer: '/optionArgumentIndexes' },
+      { indexes: [2, 1], pointer: '/optionArgumentIndexes' },
+    ];
+    for (const { indexes, pointer } of cases) {
+      const result = validateLayer({
+        schemaVersion: 1,
+        classes: [
+          {
+            id: 'class.foo',
+            name: 'foo',
+            methods: [
+              {
+                name: 'bar',
+                callSyntax: 'dynamic',
+                optionArgumentIndexes: indexes,
+              },
+            ],
+          },
+        ],
+      });
+      expect(result.ok, JSON.stringify(indexes)).toBe(false);
+      expect(
+        result.errors.some((error) => error.pointer.endsWith(pointer)),
+        JSON.stringify(result.errors),
+      ).toBe(true);
+    }
+  });
+
+  it('publishes curated optionArgumentIndexes for overloaded builtin methods', () => {
+    const builtin = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin.json'), 'utf8'));
+    const method = (className: string, methodName: string) =>
+      builtin.classes
+        .find((cls: { name: string }) => cls.name === className)
+        .methods.find((entry: { name: string }) => entry.name === methodName);
+    expect(method('MAIN', 'use').optionArgumentIndexes).toEqual([1]);
+    expect(method('file', 'create').optionArgumentIndexes).toEqual([1, 3]);
+    expect(method('file', 'load').optionArgumentIndexes).toEqual([2, 3]);
+    expect(method('table', 'create').optionArgumentIndexes).toEqual([1, 2]);
+    expect(method('table', 'load').optionArgumentIndexes).toEqual([1, 2]);
+    expect(method('table', 'save').optionArgumentIndexes).toEqual([1, 2]);
+    expect(method('string', 'save').optionArgumentIndexes).toEqual([1, 2]);
+    expect(method('table', 'append').optionArgumentIndexes).toBeUndefined();
+    expect(method('json', 'parse').optionArgumentIndexes).toBeUndefined();
   });
 
   it('generator is deterministic', () => {

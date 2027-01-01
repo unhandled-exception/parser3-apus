@@ -24,6 +24,8 @@ export interface MethodDefinition {
   parameters?: MethodParameterDefinition[];
   description?: string;
   options?: MethodOptionDefinition[];
+  /** Явные 0-based индексы option-аргументов в плоском списке параметров вызова. */
+  optionArgumentIndexes?: number[];
   optionsOpen?: boolean;
 }
 

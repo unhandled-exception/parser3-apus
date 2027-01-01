@@ -377,9 +377,10 @@ describe('option-key diagnostics for call option arguments', () => {
       'Метод @other не принимает опцию «aQueryOptions.limti»; допустимые опции: aQueryOptions.limit; возможно, имелось в виду «aQueryOptions.limit»',
     );
     expect(byMethod('aesEncrypt').message).toContain(
-      'Метод @aesEncrypt не принимает опцию «options.bogus»',
+      'Метод @aesEncrypt не принимает опцию «$.bogus»',
     );
-    expect(byMethod('aesEncrypt').message).toContain('допустимые опции: options.bits');
+    expect(byMethod('aesEncrypt').message).toContain('допустимые опции: $.bits');
+    expect(byMethod('aesEncrypt').message).not.toContain('options.bogus');
     const actions = actionsAt(ws, caller, byMethod('query'), diagnostics);
     const replace = actions.find((action) => action.title === 'Заменить на «limit»');
     expect(replace).toBeDefined();
@@ -782,7 +783,159 @@ describe('option-key diagnostics for call option arguments', () => {
     const diagnostics = diagnose(ws, caller);
     expect(diagnostics.map((item) => item.range.start.line)).toEqual([8, 11]);
     expect(diagnostics[0]?.message).toContain('Метод @parse не принимает опцию «$.depthh»');
-    expect(diagnostics[1]?.message).toContain('Метод @options не принимает опцию «options.bogus»');
+    expect(diagnostics[1]?.message).toContain('Метод @options не принимает опцию «$.bogus»');
+    expect(diagnostics[1]?.message).not.toContain('options.bogus');
+  });
+
+  it('checks builtin overloaded option arguments and ignores hash data', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const bogusLines = [
+      '^use[f.p; $.bogus_use(1)]',
+      '^file::load[text;253_json.txt; $.bogus_load(1)]',
+      '^file::load[text;253_json.txt;name; $.bogus_load2(1)]',
+      '^file::create[$content; $.bogus_create(1)]',
+      '^file::create[text;f.p;$content; $.bogus_create3(1)]',
+      '^table::create{data}[$.bogus_table_create(1)]',
+      '^table::create[nameless]{data}[$.bogus_table_create2(1)]',
+      '^table::load[f.p; $.bogus_table_load(1)]',
+      '^table::load[nameless;f.p; $.bogus_table_load2(1)]',
+      '^table::save[f.p; $.bogus_table_save(1)]',
+      '^table::save[nameless;f.p; $.bogus_table_save2(1)]',
+      '^string::save[f.p; $.bogus_string_save(1)]',
+      '^string::save[append;f.p; $.bogus_string_save2(1)]',
+      '^table.append{data}[$.bogus_append(1)]',
+      '$lSelect[^array.select[key;value](expression)[$.bogus_select(1)]]',
+      '$lHashSelect[^hash.select[key;value](expression)[$.bogus_hash_select(1)]]',
+    ];
+    const validLines = [
+      '^use[f.p; $.origin[local] $.replace(true)]',
+      '^file::load[text;253_json.txt; $.limit(1024) $.timeout(5)]',
+      '^file::load[text;253_json.txt;name; $.limit(1024)]',
+      '^file::create[$content; $.mode[text] $.name[x.txt]]',
+      '^file::create[text;f.p;$content; $.charset[utf-8]]',
+      '^table::create{data}[$.reverse(true)]',
+      '^table::create[nameless]{data}[$.limit(10)]',
+      '^table::load[f.p; $.separator[,]]',
+      '^table::load[nameless;f.p; $.separator[,]]',
+      '^table::save[f.p; $.bom(true)]',
+      '^table::save[nameless;f.p; $.bom(true)]',
+      '^string::save[f.p; $.bom(true)]',
+      '^string::save[append;f.p; $.bom(true)]',
+      '$lSelect[^array.select[key;value](expression)[$.limit(5)]]',
+      '$lHashSelect[^hash.select[key;value](expression)[$.default[value] $.reverse(true)]]',
+    ];
+    const hashDataLines = [
+      '$lRow[$.name[value]]',
+      '^table.append[$.name[value]]',
+      '^table.append[$lRow]',
+    ];
+    const lines = [
+      '@CLASS',
+      'BuiltinOverloads',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@run[]',
+      ...bogusLines.map((line) => `  ${line}`),
+      ...validLines.map((line) => `  ${line}`),
+      ...hashDataLines.map((line) => `  ${line}`),
+      '  $result[ok]',
+      '',
+    ];
+    const caller = write(dir, 'builtin_overloads.p', lines.join('\n'));
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(bogusLines.length);
+    const byLine = new Map(
+      diagnostics.map((item) => [lines[item.range.start.line], item.message]),
+    );
+    const expectedKeys: Array<[string, string]> = [
+      ['^use[f.p; $.bogus_use(1)]', '$.bogus_use'],
+      ['^file::load[text;253_json.txt; $.bogus_load(1)]', '$.bogus_load'],
+      ['^file::load[text;253_json.txt;name; $.bogus_load2(1)]', '$.bogus_load2'],
+      ['^file::create[$content; $.bogus_create(1)]', '$.bogus_create'],
+      ['^file::create[text;f.p;$content; $.bogus_create3(1)]', '$.bogus_create3'],
+      ['^table::create{data}[$.bogus_table_create(1)]', '$.bogus_table_create'],
+      ['^table::create[nameless]{data}[$.bogus_table_create2(1)]', '$.bogus_table_create2'],
+      ['^table::load[f.p; $.bogus_table_load(1)]', '$.bogus_table_load'],
+      ['^table::load[nameless;f.p; $.bogus_table_load2(1)]', '$.bogus_table_load2'],
+      ['^table::save[f.p; $.bogus_table_save(1)]', '$.bogus_table_save'],
+      ['^table::save[nameless;f.p; $.bogus_table_save2(1)]', '$.bogus_table_save2'],
+      ['^string::save[f.p; $.bogus_string_save(1)]', '$.bogus_string_save'],
+      ['^string::save[append;f.p; $.bogus_string_save2(1)]', '$.bogus_string_save2'],
+      ['^table.append{data}[$.bogus_append(1)]', '$.bogus_append'],
+      ['$lSelect[^array.select[key;value](expression)[$.bogus_select(1)]]', '$.bogus_select'],
+      ['$lHashSelect[^hash.select[key;value](expression)[$.bogus_hash_select(1)]]', '$.bogus_hash_select'],
+    ];
+    for (const [line, key] of expectedKeys) {
+      const message = byLine.get(`  ${line}`);
+      expect(message, line).toContain(`не принимает опцию «${key}»`);
+    }
+    expect(byLine.get('  ^use[f.p; $.bogus_use(1)]')).toContain(
+      'допустимые опции: $.main, $.origin, $.replace',
+    );
+    expect(byLine.get('  ^file::create[$content; $.bogus_create(1)]')).toContain(
+      'допустимые опции: $.charset, $.content-type, $.from-charset, $.mode, $.name, $.to-charset',
+    );
+    for (const message of byLine.values()) {
+      expect(message).not.toMatch(
+        /«(?:filename|content|data|path|name|options|append)\./,
+      );
+    }
+  });
+
+  it('falls back to named options hash catalog parameters when explicit indexes are absent', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        classes: [
+          {
+            id: 'class.foo',
+            name: 'foo',
+            methods: [
+              {
+                name: 'bar',
+                callSyntax: 'any',
+                parameters: [{ name: 'options hash' }],
+                options: [{ name: 'limit' }],
+                optionsOpen: false,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const caller = write(
+      dir,
+      'called.p',
+      [
+        '@CLASS',
+        'Called',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^foo:bar[$.bogus(1)]',
+        '  ^foo:bar[$.limit(1)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toBe(
+      'Метод @bar не принимает опцию «$.bogus»; допустимые опции: $.limit',
+    );
   });
 
   it('unions partial receiver candidates and skips open candidate sets', () => {

@@ -26,6 +26,7 @@ function freezeClass(cls: NormalizedClass): NormalizedClass {
       for (const option of m.options) Object.freeze(option);
       Object.freeze(m.options);
     }
+    if (m.optionArgumentIndexes) Object.freeze(m.optionArgumentIndexes);
     Object.freeze(m);
   }
   Object.freeze(cls.methods);
@@ -104,6 +105,9 @@ export function mergeLayers(layers: LayerInput[], warnings: string[] = []): Norm
             ? { parameters: m.parameters.map((parameter) => ({ ...parameter })) }
             : {}),
           ...(m.options ? { options: m.options.map((option) => ({ ...option })) } : {}),
+          ...(m.optionArgumentIndexes
+            ? { optionArgumentIndexes: [...m.optionArgumentIndexes] }
+            : {}),
         })),
         ...(cls.fields
           ? {
