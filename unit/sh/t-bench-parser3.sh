@@ -89,11 +89,12 @@ assert_contains "$LAST_OUTPUT" "compact" "compact scenario"
 assert_contains "$LAST_OUTPUT" "=== named metrics ===" "named metrics table"
 assert_contains "$LAST_OUTPUT" "value_median" "named metrics median column"
 assert_contains "$LAST_OUTPUT" "upper" "strings group metric"
+assert_contains "$LAST_OUTPUT" "$(printf 'test\tstrings\tupper\t0.300000\t0.000000')" "named metric median and spread"
 assert_contains "$LAST_OUTPUT" "compact_pause" "compact pause metric"
 
 assert_exit 0 "$ROOT/tools/bench-parser3.sh" \
 	--fixtures "$fixtures" \
-	--scenario runtime \
+	--scenario=runtime \
 	--binary "test:$fake_bin" \
 	--repeats 1 --warmup 0
 assert_contains "$LAST_OUTPUT" "scenarios: runtime" "selected scenario line"
@@ -130,6 +131,92 @@ assert_exit 1 "$ROOT/tools/bench-parser3.sh" \
 	--binary "test:$TMP_ROOT/bad-parser3" \
 	--repeats 1 --warmup 0
 assert_contains "$LAST_OUTPUT" "invalid BENCH metric" "invalid named metric rejected"
+
+key_bad="$TMP_ROOT/key-fixtures"
+mkdir -p "$key_bad"
+printf '@conf[filespec]\n' > "$key_bad/auto.p"
+printf '@main[]\n' > "$key_bad/compile.html"
+printf '@main[]\n' > "$key_bad/runtime.html"
+printf '@main[]\n' > "$key_bad/key.html"
+cat > "$TMP_ROOT/key-parser3" <<'EOF'
+#!/bin/sh
+case "$PATH_TRANSLATED" in
+	*/compile.html|*/runtime.html) printf 'BENCH metric_s=0.010\n' ;;
+	*/key.html) printf 'BENCH bad-key=1\nBENCH metric_s=0.020\n' ;;
+	*) exit 1 ;;
+esac
+EOF
+chmod +x "$TMP_ROOT/key-parser3"
+assert_exit 1 "$ROOT/tools/bench-parser3.sh" \
+	--fixtures "$key_bad" \
+	--binary "test:$TMP_ROOT/key-parser3" \
+	--repeats 1 --warmup 0
+assert_contains "$LAST_OUTPUT" "invalid BENCH metric" "invalid named metric name rejected"
+
+dup_bad="$TMP_ROOT/dup-fixtures"
+mkdir -p "$dup_bad"
+printf '@conf[filespec]\n' > "$dup_bad/auto.p"
+printf '@main[]\n' > "$dup_bad/compile.html"
+printf '@main[]\n' > "$dup_bad/runtime.html"
+printf '@main[]\n' > "$dup_bad/dup.html"
+cat > "$TMP_ROOT/dup-parser3" <<'EOF'
+#!/bin/sh
+case "$PATH_TRANSLATED" in
+	*/compile.html|*/runtime.html) printf 'BENCH metric_s=0.010\n' ;;
+	*/dup.html) printf 'BENCH dup=0.1 dup=0.2\nBENCH metric_s=0.020\n' ;;
+	*) exit 1 ;;
+esac
+EOF
+chmod +x "$TMP_ROOT/dup-parser3"
+assert_exit 1 "$ROOT/tools/bench-parser3.sh" \
+	--fixtures "$dup_bad" \
+	--binary "test:$TMP_ROOT/dup-parser3" \
+	--repeats 1 --warmup 0
+assert_contains "$LAST_OUTPUT" "duplicate BENCH metric" "duplicate named metric rejected"
+
+flaky="$TMP_ROOT/flaky-fixtures"
+mkdir -p "$flaky"
+printf '@conf[filespec]\n' > "$flaky/auto.p"
+printf '@main[]\n' > "$flaky/compile.html"
+printf '@main[]\n' > "$flaky/runtime.html"
+printf '@main[]\n' > "$flaky/flaky.html"
+flaky_count="$TMP_ROOT/flaky-count"
+rm -f "$flaky_count"
+cat > "$TMP_ROOT/flaky-parser3" <<EOF
+#!/bin/sh
+case "\$PATH_TRANSLATED" in
+	*/compile.html|*/runtime.html) printf 'BENCH metric_s=0.010\n' ;;
+	*/flaky.html)
+		n=0
+		[ -f "$flaky_count" ] && n=\$(cat "$flaky_count")
+		echo \$((n+1)) > "$flaky_count"
+		if [ "\$n" -eq 0 ]; then
+			printf 'BENCH metric_s=0.020\nBENCH first=1\n'
+		else
+			printf 'BENCH metric_s=0.020\nBENCH second=1\n'
+		fi
+		;;
+	*) exit 1 ;;
+esac
+EOF
+chmod +x "$TMP_ROOT/flaky-parser3"
+assert_exit 1 "$ROOT/tools/bench-parser3.sh" \
+	--fixtures "$flaky" \
+	--binary "test:$TMP_ROOT/flaky-parser3" \
+	--repeats 2 --warmup 0
+assert_contains "$LAST_OUTPUT" "named metrics differ between repeats" "inconsistent repeat metrics rejected"
+
+bad_name="$TMP_ROOT/bad-name-fixtures"
+mkdir -p "$bad_name"
+printf '@conf[filespec]\n' > "$bad_name/auto.p"
+printf '@main[]\n' > "$bad_name/compile.html"
+printf '@main[]\n' > "$bad_name/runtime.html"
+printf '@main[]\n' > "$bad_name/bad name.html"
+assert_exit 2 "$ROOT/tools/bench-parser3.sh" \
+	--fixtures "$bad_name" \
+	--binary "test:$fake_bin" \
+	--repeats 1 --warmup 0
+assert_contains "$LAST_OUTPUT" "invalid scenario name" "invalid discovered scenario name rejected"
 
 legacy="$TMP_ROOT/legacy-fixtures"
 mkdir -p "$legacy"

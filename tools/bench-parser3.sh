@@ -272,7 +272,8 @@ for scenario in compile runtime; do
 	[ -f "$fixtures/$scenario.html" ] || die "fixtures directory '$fixtures' is missing $scenario.html"
 done
 if [ -z "$scenario_list" ]; then
-	scenario_list=" compile runtime"
+	add_scenario compile
+	add_scenario runtime
 	for path in "$fixtures"/*.html; do
 		[ -f "$path" ] || continue
 		_scenario=${path##*/}
@@ -280,7 +281,7 @@ if [ -z "$scenario_list" ]; then
 		case "$_scenario" in
 			compile|runtime) continue ;;
 		esac
-		scenario_list="$scenario_list $_scenario"
+		add_scenario "$_scenario"
 	done
 else
 	for scenario in $scenario_list; do
@@ -501,31 +502,21 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 				cat "$err_file" >&2
 				die "fixture '$scenario' failed for variant '$name' with exit code $child_status"
 			fi
-			metric_s=$(awk '
-				/BENCH metric_s=/ {
-					for (i = 1; i <= NF; i++)
-						if ($i ~ /^metric_s=/) {
-							sub(/^metric_s=/, "", $i);
-							print $i;
-							exit
-						}
-				}
-			' "$out_file")
-			if [ -z "$metric_s" ]; then
-				cat "$out_file" >&2
-				[ ! -s "$err_file" ] || cat "$err_file" >&2
-				die "fixture '$scenario' produced no BENCH metric_s for variant '$name'"
-			fi
-			if ! awk -v m="$metric_s" 'BEGIN { exit !(m ~ /^[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?$/) }'; then
-				die "fixture '$scenario' produced invalid metric '$metric_s' for variant '$name'"
-			fi
 			metrics_sample="$TMP_ROOT/metrics-$name-$scenario.tsv"
+			metric_s_file="$TMP_ROOT/metric-s-$name-$scenario.txt"
 			: > "$metrics_sample"
-			if ! awk -v out="$metrics_sample" -v v="$name" -v s="$scenario" '
-				/BENCH / {
-					for (i = 1; i <= NF; i++) {
-						if ($i !~ /^[A-Za-z_][A-Za-z0-9_]*=/)
-							continue;
+			: > "$metric_s_file"
+			if ! awk -v out="$metrics_sample" -v msout="$metric_s_file" -v v="$name" -v s="$scenario" '
+				/^[[:space:]]*BENCH([[:space:]]|$)/ {
+					if (NF < 2) {
+						print "empty BENCH line";
+						exit 2;
+					}
+					for (i = 2; i <= NF; i++) {
+						if ($i !~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
+							print "invalid BENCH metric " $i;
+							exit 2;
+						}
 						key = $i;
 						sub(/=.*/, "", key);
 						value = $i;
@@ -534,13 +525,26 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 							print "invalid BENCH metric " key "=" value;
 							exit 2;
 						}
-						if (key != "metric_s")
+						if (key in seen) {
+							print "duplicate BENCH metric " key;
+							exit 2;
+						}
+						seen[key] = 1;
+						if (key == "metric_s")
+							printf "%s\n", value > msout;
+						else
 							printf "%s\t%s\t%s\t%s\n", v, s, key, value > out;
 					}
 				}
 			' "$out_file" >"$TMP_ROOT/metrics-parse.log" 2>&1; then
 				cat "$TMP_ROOT/metrics-parse.log" >&2
 				die "fixture '$scenario' produced invalid BENCH metric for variant '$name'"
+			fi
+			metric_s=$(cat "$metric_s_file")
+			if [ -z "$metric_s" ]; then
+				cat "$out_file" >&2
+				[ ! -s "$err_file" ] || cat "$err_file" >&2
+				die "fixture '$scenario' produced no BENCH metric_s for variant '$name'"
 			fi
 			if [ "$sample" -ge "$warmup" ]; then
 				awk -v v="$name" -v s="$scenario" \
@@ -556,6 +560,23 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 		done
 	done
 done < "$variants_file"
+
+if [ -s "$metrics_results" ]; then
+	if ! awk -F '\t' -v repeats="$repeats" '
+		{ count[$1 SUBSEP $2 SUBSEP $3]++ }
+		END {
+			bad = 0;
+			for (key in count)
+				if (count[key] != repeats) {
+					print "named metric appears in " count[key] " of " repeats " samples" > "/dev/stderr";
+					bad = 1;
+				}
+			exit bad;
+		}
+	' "$metrics_results"; then
+		die "named metrics differ between repeats"
+	fi
+fi
 
 awk -F '\t' '
 function sort_values(a, n,    i, j, t) {
@@ -646,7 +667,7 @@ END {
 		key = order[k];
 		n = split(values[key], a, " ");
 		sort_values(a, n);
-		printf "%s\t%s\t%s\t%.3f\t%.3f\n",
+		printf "%s\t%s\t%s\t%.6f\t%.6f\n",
 			variant[key], scenario[key], metric[key],
 			median(a, n), spread(a, n);
 	}

@@ -29,9 +29,9 @@
     $i($i+1)
   }
   $labels[^hash::create[]]
-  $labels.section[описание]
-  $labels.footer[примечание]
-  $labels.badge[проверено]
+  $labels.section[^taint[описание]]
+  $labels.footer[^taint[примечание]]
+  $labels.badge[^taint[проверено]]
 
   $i(0)
   $r0[$status:rusage]
@@ -40,7 +40,7 @@
     $row[$rows.$idx]
     $attrs[]
     ^row.foreach[k;v]{$attrs[${attrs} data-${k}="^apply-taint[html][$v]"]}
-    $html[^untaint[html]{<article$attrs><h2>$row.title</h2><p>$row.note</p><a href="$row.href">ссылка</a></article>}]
+    $html[^untaint[html]{<article$attrs><h2>^apply-taint[html][$row.title]</h2><p>^apply-taint[html][$row.note]</p><a href="^apply-taint[html][$row.href]">ссылка</a></article>}]
     $i($i+1)
   }
   $r1[$status:rusage]
@@ -93,8 +93,8 @@
     $idx($i%8)
     $row[$rows.$idx]
     $meta[^hash::create[]]
-    $labels.foreach[k;v]{$meta.$k[^apply-taint[html][$v]]}
-    $card[^untaint[html]{<section aria-label="$meta.section"><h3>$row.title</h3><footer>$meta.footer</footer><span>$meta.badge</span></section>}]
+    ^labels.foreach[k;v]{$meta.$k[^apply-taint[html][$v]]}
+    $card[^untaint[html]{<section aria-label="$meta.section"><h3>^apply-taint[html][$row.title]</h3><footer>^apply-taint[html][$labels.footer]</footer><span>^apply-taint[html][$labels.badge]</span></section>}]
     $i($i+1)
   }
   $r1[$status:rusage]
@@ -103,32 +103,41 @@
   BENCH render_hash=$d
 
   $request:charset[UTF-8]
+  $response:charset[windows-1251]
   $i(0)
   $r0[$status:rusage]
-  ^while($i<20000){
+  ^while($i<8000){
     $idx($i%8)
     $row[$rows.$idx]
-    $out[^string:unescape[uri;$row.note;$.charset[windows-1251]]]
+    $html[^apply-taint[html][$row.note]]
+    $json[^apply-taint[json][$row.note]]
+    $uri[^apply-taint[uri][$row.note]]
+    $js[^apply-taint[js][$row.note]]
     $i($i+1)
   }
   $r1[$status:rusage]
   $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
   $total($total+$d)
-  BENCH render_charset_1251=$d
+  BENCH render_charset_utf8_to_1251=$d
 
   $request:charset[windows-1251]
+  $response:charset[UTF-8]
   $i(0)
   $r0[$status:rusage]
-  ^while($i<20000){
+  ^while($i<8000){
     $idx($i%8)
     $row[$rows.$idx]
-    $out[^string:unescape[uri;$row.note;$.charset[UTF-8]]]
+    $html[^apply-taint[html][$row.note]]
+    $json[^apply-taint[json][$row.note]]
+    $uri[^apply-taint[uri][$row.note]]
+    $js[^apply-taint[js][$row.note]]
     $i($i+1)
   }
   $r1[$status:rusage]
   $request:charset[UTF-8]
+  $response:charset[UTF-8]
   $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
   $total($total+$d)
-  BENCH render_charset_utf8=$d
+  BENCH render_charset_1251_to_utf8=$d
 
   BENCH metric_s=$total
