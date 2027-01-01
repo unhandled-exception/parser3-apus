@@ -674,7 +674,7 @@ String& Charset::escape(const String& src, const Charset& source_charset) {
 }
 
 inline bool need_json_escape(unsigned char c){
-	return strchr("\n\"\\/\t\r\b\f", c)!=0;
+	return c && strchr("\n\"\\/\t\r\b\f", c)!=0;
 }
 
 size_t Charset::calc_JSON_escaped_length_UTF8(XMLByte* src, size_t src_length){

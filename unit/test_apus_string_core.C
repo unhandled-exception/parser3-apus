@@ -71,6 +71,18 @@ static std::string bytes(const String::C& value) {
 	return std::string(value.str, value.length);
 }
 
+static std::string replace_nul_with_question(std::string value) {
+	for(char& ch: value)
+		if(!ch)
+			ch='?';
+	return value;
+}
+
+static const char* const single_byte_charsets[]={
+	"ISO-8859-1", "cp866", "koi8-r", "koi8-u", "windows-1250",
+	"windows-1254", "windows-1257", "x-mac-cyrillic"
+};
+
 static std::string visible_langs(const String& value) {
 	char* raw=value.visualize_langs();
 	std::string result(raw ? raw : "");
@@ -440,7 +452,7 @@ static bool uri_safe(const std::string& s) {
 	return true;
 }
 
-static bool valid_percent_output(const std::string& s);
+static bool valid_percent_output(const std::string& s, bool allow_question_mark=false);
 
 static bool language_oracle_ok(String::Language lang, const std::string& input, const std::string& out) {
 	switch(static_cast<String::Language>(lang & ~String::L_OPTIMIZE_BIT)) {
@@ -462,7 +474,7 @@ static bool language_oracle_ok(String::Language lang, const std::string& input, 
 	case String::L_HTTP_HEADER:
 		return http_header_safe(out);
 	case String::L_HTTP_COOKIE:
-		return valid_percent_output(out);
+		return valid_percent_output(out, input.find('\0')!=std::string::npos);
 	case String::L_SQL:
 		return sql_quotes_balanced(out);
 	case String::L_MAIL_HEADER:
@@ -1164,7 +1176,8 @@ static void test_cord_extended() {
 	}
 }
 
-static bool valid_percent_output(const std::string& s) {
+static bool valid_percent_output(const std::string& s, bool allow_question_mark) {
+	const char* safe=allow_question_mark ? "*@-_+./?" : "*@-_+./";
 	for(size_t i=0; i<s.size(); i++) {
 		unsigned char c=(unsigned char)s[i];
 		if(c=='%') {
@@ -1180,7 +1193,7 @@ static bool valid_percent_output(const std::string& s) {
 			}
 			return false;
 		}
-		if(c>127 || !(pa_isalnum(c) || std::strchr("*@-_+./", c)))
+		if(c>127 || !(pa_isalnum(c) || std::strchr(safe, c)))
 			return false;
 	}
 	return true;
@@ -1234,9 +1247,9 @@ static void test_charset_extended() {
 		}
 	}
 
-	// Все 256 байт каждого однобайтного charset-а переводятся детерминированно.
+	// Байты 1–255 каждого однобайтного charset-а переводятся детерминированно;
+	// NUL проверяется в test_nul_contract.
 	std::string all_bytes;
-	// Байт 0 теперь обрабатывается readChar; согласование calc_* отслеживается в #813.
 	for(int b=1; b<256; b++)
 		all_bytes.push_back((char)b);
 	for(size_t i=0; i<sizeof(configs)/sizeof(configs[0]); i++) {
@@ -1366,8 +1379,7 @@ static void test_charset_extended() {
 	// Свойства Charset::escape/escape_JSON на всех байтах и невалидном входе.
 	for(int source_kind=0; source_kind<2; source_kind++) {
 		Charset& source_charset=source_kind ? pa_charsets.get_direct("WINDOWS-1251") : utf8;
-		// Байт 0 отдельно проверяется в test_nul_contract с учётом #813/#829.
-		for(int byte=1; byte<256; byte++) {
+		for(int byte=0; byte<256; byte++) {
 			// Полные невалидные UTF-8 для escape отслеживаются в #809.
 			if(!source_kind && byte>=0xC0 && byte<=0xDF)
 				continue;
@@ -1376,7 +1388,7 @@ static void test_charset_extended() {
 			input.push_back('B');
 			String::C source(input.data(), input.size());
 			String::C escaped=Charset::escape(source, source_charset);
-			CHECK(valid_percent_output(std::string(escaped.str, escaped.length)));
+			CHECK(valid_percent_output(std::string(escaped.str, escaped.length), byte==0));
 			String::C json=Charset::escape_JSON(source, source_charset);
 			CHECK(valid_json_string(std::string(json.str, json.length)));
 		}
@@ -1448,23 +1460,46 @@ static void test_charset_calc_lengths() {
 		String::C escaped_json=Charset::escape_JSON(src, utf8);
 		CHECK_EQ(calc_json, escaped_json.length);
 	}
+	for(int byte=0; byte<256; byte++) {
+		std::string sample(1, (char)byte);
+		String::C src(sample.data(), sample.size());
+		String::C escaped=Charset::escape(src, utf8);
+		String::C escaped_json=Charset::escape_JSON(src, utf8);
+		CHECK_EQ(Charset::calc_escaped_length(src, utf8), escaped.length);
+		CHECK_EQ(Charset::calc_JSON_escaped_length(src, utf8), escaped_json.length);
+	}
 	std::string win_bytes;
-	for(int byte=1; byte<256; byte++)
+	for(int byte=0; byte<256; byte++)
 		win_bytes.push_back((char)byte);
 	String::C win_src(win_bytes.data(), win_bytes.size());
-	CHECK_EQ(Charset::calc_escaped_length(win_src, win1251), Charset::escape(win_src, win1251).length);
-	CHECK_EQ(Charset::calc_JSON_escaped_length(win_src, win1251), Charset::escape_JSON(win_src, win1251).length);
+	for(const char* name: single_byte_charsets) {
+		Charset& charset=pa_charsets.get(String::Body(name));
+		String::C escaped=Charset::escape(win_src, charset);
+		String::C escaped_json=Charset::escape_JSON(win_src, charset);
+		CHECK_EQ(Charset::calc_escaped_length(win_src, charset), escaped.length);
+		CHECK_EQ(Charset::calc_JSON_escaped_length(win_src, charset), escaped_json.length);
+	}
+	{
+		String::C escaped=Charset::escape(win_src, win1251);
+		String::C escaped_json=Charset::escape_JSON(win_src, win1251);
+		CHECK_EQ(Charset::calc_escaped_length(win_src, win1251), escaped.length);
+		CHECK_EQ(Charset::calc_JSON_escaped_length(win_src, win1251), escaped_json.length);
+	}
 
-	// С NUL расчёт не меньше фактической длины; согласование calc_* с фактом — #813.
 	static const std::string nul_inputs[]={
-		std::string("\0AB", 3), std::string("A\0B", 3), std::string("AB\0", 3)
+		std::string("\0AB", 3), std::string("A\0B", 3), std::string("AB\0", 3), std::string("\0", 1)
 	};
 	Charset* sources[]={ &utf8, &win1251 };
 	for(Charset* source: sources)
 		for(const std::string& input: nul_inputs) {
 			String::C src(input.data(), input.size());
-			CHECK(Charset::calc_escaped_length(src, *source) >= Charset::escape(src, *source).length);
-			CHECK(Charset::calc_JSON_escaped_length(src, *source) >= Charset::escape_JSON(src, *source).length);
+			std::string expected=replace_nul_with_question(input);
+			String::C escaped=Charset::escape(src, *source);
+			String::C escaped_json=Charset::escape_JSON(src, *source);
+			CHECK_EQ(bytes(escaped), expected);
+			CHECK_EQ(bytes(escaped_json), expected);
+			CHECK_EQ(Charset::calc_escaped_length(src, *source), escaped.length);
+			CHECK_EQ(Charset::calc_JSON_escaped_length(src, *source), escaped_json.length);
 		}
 }
 
@@ -1713,8 +1748,11 @@ static void test_nul_contract() {
 	CHECK_EQ(bytes(body), nul);
 	CHECK_EQ(body.get_hash_code(), body.get_hash_code());
 
-	// NUL и хвост сохраняются для языков контракта #830; не-UTF-8 JSON и cookie с charsets — #813.
+	// NUL и хвост сохраняются для языков контракта #830.
+	Request_charsets cs1251(utf8, win1251, utf8);
 	CHECK_EQ(untainted(nul, String::L_JSON, &cs), std::string("A\\u0000B"));
+	CHECK_EQ(untainted(nul, String::L_JSON, &cs1251), std::string("A?B"));
+	CHECK_EQ(untainted(nul, String::L_HTTP_COOKIE, &cs), std::string("A?B"));
 	CHECK_EQ(untainted(nul, String::L_XML, &cs), std::string("A!B"));
 	CHECK_EQ(untainted(nul, String::L_FILE_SPEC, &cs), std::string("A_00B"));
 	CHECK_EQ(untainted(nul, String::L_HTTP_COOKIE, 0), std::string("A%00B"));
@@ -1771,10 +1809,7 @@ static void test_nul_contract() {
 		std::string("\0AB", 3), std::string("A\0B", 3), std::string("AB\0", 3), std::string("\0", 1)
 	};
 	for(const std::string& input: nul_inputs) {
-		std::string replaced=input;
-		for(char& ch: replaced)
-			if(!ch)
-				ch='?';
+		std::string replaced=replace_nul_with_question(input);
 		String::C src(input.data(), input.size());
 		CHECK_EQ(bytes(Charset::transcode(src, win1251, utf8)), replaced);
 		CHECK_EQ(bytes(Charset::transcode(src, utf8, win1251)), input);
@@ -1783,17 +1818,10 @@ static void test_nul_contract() {
 		CHECK_EQ(bytes(Charset::escape(src, win1251)), replaced);
 		CHECK_EQ(bytes(Charset::escape_JSON(src, win1251)), replaced);
 	}
-	static const char* other_charsets[]={
-		"ISO-8859-1", "cp866", "koi8-r", "koi8-u", "windows-1250",
-		"windows-1254", "windows-1257", "x-mac-cyrillic"
-	};
-	for(const char* name: other_charsets) {
+	for(const char* name: single_byte_charsets) {
 		Charset& charset=pa_charsets.get(String::Body(name));
 		for(const std::string& input: nul_inputs) {
-			std::string replaced=input;
-			for(char& ch: replaced)
-				if(!ch)
-					ch='?';
+			std::string replaced=replace_nul_with_question(input);
 			String::C src(input.data(), input.size());
 			CHECK_EQ(bytes(Charset::transcode(src, charset, utf8)), replaced);
 			CHECK_EQ(bytes(Charset::transcode(src, utf8, charset)), input);
@@ -1817,7 +1845,7 @@ static void test_unescape_nul() {
 	check_unescape("A\\00B", UNESCAPE_JS, std::string("A\0B", 3));
 	check_unescape("%00AB", UNESCAPE_JS, std::string("\0AB", 3));
 	check_unescape("%00", UNESCAPE_JS, std::string("\0", 1));
-	// \u0000 сохраняет существующую семантику замены '?' (#813 вне среза).
+	// \u0000 сохраняет существующую семантику замены '?'.
 	check_unescape("A\\u0000B", UNESCAPE_JS, std::string("A?B", 3));
 
 	// uri_to_path() keeps C-string path semantics: NUL terminates the path.

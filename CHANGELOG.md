@@ -27,6 +27,19 @@
 
 ### Исправлено
 
+- `Charset::escape`/`escape_JSON` согласованы с расчётом на NUL:
+  `need_json_escape()` не считает NUL управляющим JSON-символом, поэтому
+  `calc_JSON_escaped_length` для UTF-8 и однобайтных charset-ов равна
+  фактической длине. `test_charset_calc_lengths` проверяет равенство на NUL
+  и байтах 0–255 и результат `escape`/`escape_JSON` для NUL,
+  `test_charset_extended` включает байт 0,
+  `test_security_oracle_extended` проверяет байты 1–255,
+  `test_nul_contract` — UTF-8, windows-1251, cookie с charsets
+  и не-UTF-8 JSON (replacement `?`). Валидатор percent-вывода
+  в стенде и harness допускает replacement `?` в Set-Cookie (только для
+  NUL) и в JSON при не-UTF-8 client charset; обновлены
+  `docs/parser3-diff.md` и standalone-патч `0012-transcode-nul`
+  с описаниями `.md`/`.textile` и строкой README (#813).
 - `Charset::transcode` обрабатывает NUL по длине в обоих направлениях:
   `readChar()`/`readUTF8Char()` больше не считают NUL концом строки, предрасчёт
   `transcodeToUTF8`/`transcodeFromUTF8` включает NUL и даёт длину не меньше
@@ -47,8 +60,8 @@
   `optimized-html`/`optimized-xml` используют правила HTML/XML).
   `pa_mail_header_encode()` и
   `pa_mail_header_strdup()` работают по длине, path safety кодирует NUL как
-  `_00` и сохраняет хвост; не-UTF-8 JSON и cookie с charsets остаются за
-  #813/#829. Обновлён `test_nul_contract`, standalone-патч
+  `_00` и сохраняет хвост; не-UTF-8 JSON и cookie с charsets
+  обработаны в #813/#829. Обновлён `test_nul_contract`, standalone-патч
   `0011-unescape-nul` объединён с #831, обновлены `docs/parser3-diff.md` и
   `skills/parser3-apus` (#830).
 - `^string:unescape` и `^string:js-unescape` больше не теряют NUL и хвост

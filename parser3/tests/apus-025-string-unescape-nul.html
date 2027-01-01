@@ -33,7 +33,7 @@ $js_only[^string:js-unescape[%00]]
 js-only-len: [^js_only.length[]]
 $js_u[^string:js-unescape[A\u0000B]]
 js-u-len: [^js_u.length[]]
-# \u0000 сохраняет существующую семантику замены '?' (#813 вне среза).
+# \u0000 сохраняет существующую семантику замены '?'.
 $js_u_match[^js_u.match[A\x3fB]]
 js-u-match: ^js_u_match.count[]
 $unescape_js[^string:unescape[js;A\00B]]
