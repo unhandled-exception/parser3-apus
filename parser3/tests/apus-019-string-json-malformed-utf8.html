@@ -1,0 +1,37 @@
+@main[]
+$response:charset[windows-1251]
+
+# Truncated UTF-8 in JSON untaint for a non-UTF-8 client charset.
+$d0[^#D0]
+$d0_json[^apply-taint[json;^taint[$d0]]]
+d0: len=^d0_json.length[] b64=^d0_json.base64[]
+$e280[^#E2^#80]
+$e280_json[^apply-taint[json;^taint[$e280]]]
+e280: len=^e280_json.length[] b64=^e280_json.base64[]
+$f09f98[^#F0^#9F^#98]
+$f09f98_json[^apply-taint[json;^taint[$f09f98]]]
+f09f98: len=^f09f98_json.length[] b64=^f09f98_json.base64[]
+$prefix[ab^#D0]
+$prefix_json[^apply-taint[json;^taint[$prefix]]]
+prefix: len=^prefix_json.length[] b64=^prefix_json.base64[]
+
+# Valid and non-truncated malformed UTF-8 sequences keep their JSON escaping.
+$ascii[abc"\/^#0A]
+$ascii_json[^apply-taint[json;^taint[$ascii]]]
+ascii: len=^ascii_json.length[] b64=^ascii_json.base64[]
+$bmp[Привет]
+$bmp_json[^apply-taint[json;^taint[$bmp]]]
+bmp: len=^bmp_json.length[] b64=^bmp_json.base64[]
+$sur[^#ED^#A0^#80]
+$sur_json[^apply-taint[json;^taint[$sur]]]
+sur: len=^sur_json.length[] b64=^sur_json.base64[]
+$leg5[^#F8^#88^#80^#80^#80]
+$leg5_json[^apply-taint[json;^taint[$leg5]]]
+leg5: len=^leg5_json.length[] b64=^leg5_json.base64[]
+$leg6[^#FC^#84^#80^#80^#80^#80]
+$leg6_json[^apply-taint[json;^taint[$leg6]]]
+leg6: len=^leg6_json.length[] b64=^leg6_json.base64[]
+
+# L_HTTP_COOKIE path with a truncated UTF-8 value.
+$cookie:name[$.value[$d0] $.expires[^date::create(2000;01;01)]]
+body

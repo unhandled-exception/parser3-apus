@@ -1,0 +1,14 @@
+Set-Cookie: name=; expires=Fri, 31 Dec 1999 21:00:00 GMT; path=/
+Content-Type: text/html
+Content-Length: 270
+
+d0: len=0 b64=
+e280: len=0 b64=
+f09f98: len=0 b64=
+prefix: len=2 b64=YWI=
+ascii: len=11 b64=YWJjXCJcXFwvXG4=
+bmp: len=36 b64=XHUwNDFGXHUwNDQwXHUwNDM4XHUwNDMyXHUwNDM1XHUwNDQy
+sur: len=6 b64=XHVEODAw
+leg5: len=12 b64=XHVERkMwXHVEQzAw
+leg6: len=12 b64=XHVEN0MwXHVEQzAw
+body
