@@ -380,6 +380,13 @@ function classReferences(
       if (project.isDynamicOffset(refFile, ref.nameRange.start)) continue;
       locations.push(locationAt(refFile, ref.nameRange));
     }
+    for (const { file: refFile, range } of project.getStaticFieldClassReferenceRanges(
+      name,
+      isCancelled,
+    )) {
+      if (isCancelled?.()) return [];
+      locations.push(locationAt(refFile, range));
+    }
     for (const binding of project.getModuleBindings(isCancelled)) {
       if (isCancelled?.()) return [];
       if (binding.className !== name) continue;

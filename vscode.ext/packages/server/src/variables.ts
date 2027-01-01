@@ -358,7 +358,7 @@ function buildFileContribution(
     const baseName = occurrence.rawName || occurrence.name;
     if (!baseName) continue;
     const nextChar = text[occurrence.nameRange.end];
-    if (nextChar === ':') continue; // $request:uri, $env:PATH и другие namespaces
+    if (nextChar === ':' && !occurrence.dynamicSegment) continue; // $request:uri, $env:PATH и другие namespaces
     if (!occurrence.nameRange || occurrence.nameRange.start === occurrence.nameRange.end) continue;
 
     const hitRange: Range = {

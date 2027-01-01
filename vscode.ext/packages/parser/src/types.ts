@@ -230,14 +230,18 @@ export interface VariableOccurrence {
   propertyChain: string[];
   propertyNameRanges: Range[];
   node: CstNode;
+  /** Вложенный динамический сегмент `$hash.$key` или `$Class:$field`. */
+  dynamicSegment?: boolean;
 }
 
 /** Обращение к статическому полю `$Class:field` или `${Class:field}`. */
 export interface StaticFieldOccurrence {
   className: string;
   classRange: Range;
-  fieldName: string;
-  fieldRange: Range;
+  /** Динамическое имя поля `$Class:$field`: поле не разрешается как литеральное. */
+  dynamic: boolean;
+  fieldName?: string;
+  fieldRange?: Range;
   braced: boolean;
   range: Range;
   kind: 'read' | 'write';

@@ -3448,7 +3448,7 @@ export class ProjectIndex {
     node: CstNode;
   }> {
     for (const field of file.parse.symbols.staticFields) {
-      if (field.kind !== 'write' || !field.fieldName) continue;
+      if (field.dynamic || field.kind !== 'write' || !field.fieldName || !field.fieldRange) continue;
       const classNames =
         field.className === 'BASE'
           ? this.getStaticFieldClassNames(file, 'BASE', field.range.start)
@@ -3632,8 +3632,12 @@ export class ProjectIndex {
 
   resolveStaticField(
     file: IndexedFile,
-    occurrence: Pick<StaticFieldOccurrence, 'className' | 'fieldName' | 'range'>,
+    occurrence: Pick<StaticFieldOccurrence, 'className' | 'range'> & {
+      fieldName?: string;
+      dynamic?: boolean;
+    },
   ): StaticFieldTarget | undefined {
+    if (occurrence.dynamic || !occurrence.fieldName) return undefined;
     const candidates = this.getStaticFieldClassNames(file, occurrence.className, occurrence.range.start);
     if (candidates.length === 0) return undefined;
     return this.resolveStaticFieldInClasses(candidates, occurrence.fieldName);
@@ -3652,6 +3656,7 @@ export class ProjectIndex {
     return {
       className,
       classRange: occurrence.nameRange,
+      dynamic: false,
       fieldName,
       fieldRange,
       braced: false,
@@ -3673,7 +3678,12 @@ export class ProjectIndex {
       if (offset >= occurrence.classRange.start && offset <= occurrence.classRange.end) {
         consider({ occurrence, part: 'class' }, occurrence.classRange);
       }
-      if (offset >= occurrence.fieldRange.start && offset <= occurrence.fieldRange.end) {
+      if (occurrence.dynamic) continue;
+      if (
+        occurrence.fieldRange &&
+        offset >= occurrence.fieldRange.start &&
+        offset <= occurrence.fieldRange.end
+      ) {
         consider({ occurrence, part: 'field' }, occurrence.fieldRange);
       }
       for (let i = 0; i < occurrence.propertyNameRanges.length; i++) {
@@ -3686,8 +3696,9 @@ export class ProjectIndex {
     for (const occurrence of file.parse.symbols.variables) {
       const synthetic = this.staticFieldFromClassVariable(file, occurrence);
       if (!synthetic) continue;
-      if (offset >= synthetic.fieldRange.start && offset <= synthetic.fieldRange.end) {
-        consider({ occurrence: synthetic, part: 'field' }, synthetic.fieldRange);
+      const fieldRange = synthetic.fieldRange;
+      if (fieldRange && offset >= fieldRange.start && offset <= fieldRange.end) {
+        consider({ occurrence: synthetic, part: 'field' }, fieldRange);
       }
       for (let i = 0; i < synthetic.propertyNameRanges.length; i++) {
         const range = synthetic.propertyNameRanges[i]!;
@@ -3728,7 +3739,7 @@ export class ProjectIndex {
     occurrence: StaticFieldOccurrence,
     segmentIndex: number,
   ): ChainSegmentResolution {
-    if (segmentIndex < 0 || segmentIndex >= occurrence.propertyChain.length) {
+    if (occurrence.dynamic || segmentIndex < 0 || segmentIndex >= occurrence.propertyChain.length) {
       return emptySegmentResolution();
     }
     const target = this.resolveStaticField(file, occurrence);
@@ -3774,7 +3785,7 @@ export class ProjectIndex {
     const result: Array<{ file: IndexedFile; range: Range; kind: 'read' | 'write' }> = [];
     const resolveCache = new Map<string, StaticFieldTarget | undefined>();
     const matches = (file: IndexedFile, occurrence: StaticFieldOccurrence): boolean => {
-      if (occurrence.fieldName !== target.fieldName) return false;
+      if (occurrence.dynamic || occurrence.fieldName !== target.fieldName) return false;
       const owner = this.classNameAtParse(file, occurrence.range.start);
       const key = `${occurrence.className}\0${occurrence.fieldName}\0${owner}`;
       let resolved = resolveCache.get(key);
@@ -3794,11 +3805,12 @@ export class ProjectIndex {
       for (const occurrence of file.parse.symbols.staticFields) {
         if (this.isDynamicOffset(file, occurrence.range.start)) continue;
         if (!matches(file, occurrence)) continue;
+        if (!occurrence.fieldRange) continue;
         result.push({ file, range: occurrence.fieldRange, kind: occurrence.kind });
       }
       for (const occurrence of file.parse.symbols.variables) {
         const synthetic = this.staticFieldFromClassVariable(file, occurrence);
-        if (!synthetic) continue;
+        if (!synthetic?.fieldRange) continue;
         if (this.isDynamicOffset(file, synthetic.range.start)) continue;
         if (!matches(file, synthetic)) continue;
         result.push({ file, range: synthetic.fieldRange, kind: synthetic.kind });
@@ -5713,6 +5725,7 @@ export class ProjectIndex {
     const detail = node.detail as
       | {
           staticField?: boolean;
+          dynamic?: boolean;
           className?: string;
           fieldName?: string;
           classRange?: Range;
@@ -5721,10 +5734,11 @@ export class ProjectIndex {
           propertyChain?: string[];
         }
       | undefined;
-    if (!detail?.staticField || !detail.className || !detail.fieldName) return [];
+    if (!detail?.staticField || detail.dynamic || !detail.className || !detail.fieldName) return [];
     const occurrence: StaticFieldOccurrence = {
       className: detail.className,
       classRange: detail.classRange ?? { start: node.start, end: node.start },
+      dynamic: false,
       fieldName: detail.fieldName,
       fieldRange: detail.fieldRange ?? { start: node.start, end: node.end },
       braced: detail.braced === true,
@@ -7860,6 +7874,29 @@ export class ProjectIndex {
       uri: target.uri,
       range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
     };
+  }
+
+  getStaticFieldClassReferenceRanges(
+    name: string,
+    isCancelled?: CancellationCheck,
+  ): Array<{ file: IndexedFile; range: Range }> {
+    const out: Array<{ file: IndexedFile; range: Range }> = [];
+    for (const file of this.getFiles()) {
+      if (isCancelled?.()) return [];
+      for (const occurrence of file.parse.symbols.staticFields) {
+        if (isCancelled?.()) return [];
+        if (this.isDynamicOffset(file, occurrence.range.start)) continue;
+        if (occurrence.className === 'BASE' || occurrence.className === 'CLASS') continue;
+        const classNames = this.getStaticFieldClassNames(
+          file,
+          occurrence.className,
+          occurrence.range.start,
+        );
+        if (!classNames.includes(name)) continue;
+        out.push({ file, range: occurrence.classRange });
+      }
+    }
+    return out;
   }
 
   getAllClassReferences(

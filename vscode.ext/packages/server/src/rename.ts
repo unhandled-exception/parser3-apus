@@ -258,6 +258,8 @@ function detectRename(
       return undefined;
     }
     if (part === 'field') {
+      if (occurrence.dynamic || !occurrence.fieldRange) return undefined;
+      const fieldRange = occurrence.fieldRange;
       const target = project.resolveStaticField(file, occurrence);
       if (!target || target.origin !== 'project') return undefined;
       if (target.explicit) {
@@ -265,7 +267,7 @@ function detectRename(
         return {
           kind: 'property',
           file,
-          range: occurrence.fieldRange,
+          range: fieldRange,
           placeholder: target.fieldName,
           className: declaration?.method.className ?? target.className,
           propertyName: target.fieldName,
@@ -274,7 +276,7 @@ function detectRename(
       return {
         kind: 'static-field',
         file,
-        range: occurrence.fieldRange,
+        range: fieldRange,
         placeholder: target.fieldName,
         className: target.className,
         fieldName: target.fieldName,
@@ -995,6 +997,7 @@ function visitStaticFieldUses(
   ) => void,
 ): void {
   const handle = (occurrence: StaticFieldOccurrence, range: Range): void => {
+    if (occurrence.dynamic || !occurrence.fieldName || !occurrence.fieldRange) return;
     if (project.isDynamicOffset(file, occurrence.range.start)) return;
     visit(
       occurrence.fieldName,
@@ -1003,11 +1006,12 @@ function visitStaticFieldUses(
     );
   };
   for (const occurrence of file.parse.symbols.staticFields) {
+    if (!occurrence.fieldRange) continue;
     handle(occurrence, occurrence.fieldRange);
   }
   for (const occurrence of file.parse.symbols.variables) {
     const synthetic = project.staticFieldFromClassVariable(file, occurrence);
-    if (synthetic) handle(synthetic, synthetic.fieldRange);
+    if (synthetic?.fieldRange) handle(synthetic, synthetic.fieldRange);
   }
 }
 
@@ -1268,6 +1272,13 @@ function collectClassEdits(
   for (const { file, ref } of project.getAllClassReferences(className, isCancelled)) {
     if (isCancelled?.()) return [];
     add(file, ref.nameRange);
+  }
+  for (const { file, range } of project.getStaticFieldClassReferenceRanges(
+    className,
+    isCancelled,
+  )) {
+    if (isCancelled?.()) return [];
+    add(file, range);
   }
   for (const binding of project.getModuleBindings(isCancelled)) {
     if (isCancelled?.()) return [];

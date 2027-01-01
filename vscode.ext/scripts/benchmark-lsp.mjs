@@ -269,6 +269,30 @@ function createSyntheticWorkspace() {
     ].join('\n'),
   );
 
+  const dynamicPathLines = Array.from(
+    { length: 100 },
+    (_, i) => `  $hash.$key${i}[value${i}]`,
+  );
+  const dynamicStaticLines = Array.from(
+    { length: 100 },
+    (_, i) => `  $DynamicPaths:$field${i}[value${i}]`,
+  );
+  writeFile(
+    root,
+    'src/dynamic_paths.p',
+    [
+      '@CLASS',
+      'DynamicPaths',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      ...dynamicPathLines,
+      ...dynamicStaticLines,
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+
   writeFile(
     root,
     'src/commands/bench_command.p',
@@ -313,6 +337,7 @@ function createSyntheticWorkspace() {
     passThroughPath,
     linkFieldsPath,
     parserEdgePath: path.join(root, 'src/parser_edges.p'),
+    dynamicPath: path.join(root, 'src/dynamic_paths.p'),
     commandTargetPath: path.join(root, 'src/commands/bench_command.p'),
     cleanup: () => fs.rmSync(parent, { recursive: true, force: true }),
     files,
@@ -567,6 +592,17 @@ async function main() {
       );
       console.log(
         `parser edge counters: tokens=${parserEdgeResult.tokens.length}, calls=${parserEdgeResult.symbols.calls.length}, errors=${parserEdgeResult.errors.length}`,
+      );
+    }
+    if (fixture.dynamicPath) {
+      const dynamicText = fs.readFileSync(fixture.dynamicPath, 'utf8');
+      const dynamicResult = await measure(
+        'parse dynamic path fixture',
+        () => parse(dynamicText, { file: fixture.dynamicPath }),
+        repeats,
+      );
+      console.log(
+        `dynamic path counters: tokens=${dynamicResult.tokens.length}, variables=${dynamicResult.symbols.variables.length}, staticFields=${dynamicResult.symbols.staticFields.length}, errors=${dynamicResult.errors.length}`,
       );
     }
 

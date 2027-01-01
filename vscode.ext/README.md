@@ -93,15 +93,15 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `^if`/`^eval`, SQL-контексты и вызовы методов у значений статических полей
   `^Class:field[.path].method[...]`. Обращения к статическим полям
   `$Class:field`, `${Class:field}` и `$CLASS.field` остаются базовыми
-  `variable`/`property` без специального `class`, `static` и `defaultLibrary`.
+  `variable`/`property` без специального `class`, `static` и `defaultLibrary`; динамические `$hash.$key[...]` и `$Class:$field` не получают `static`, а вложенные `$key` и `$field` подсвечиваются как обычные переменные.
   Области (scope) семантических токенов сопоставлены с базовой палитрой для тем
   без semantic token colors; лексемы, которые базовая подсветка уже окрашивает,
   не дублируются.
 - Навигация: definition и references для классов, методов, переменных, полей классов
   (включая ORM-поля из `addField`/`addFields`), свойств `@GET_*`/`@SET_*`, модулей
   `assignModule`, переменных `foreach` и статических полей
-  `$Class:field`/`${Class:field}`, `$BASE:field` и `$CLASS.field` (без definition и
-  rename у встроенных), а вызовы `^Class:field[.path].method[...]` разрешаются
+  `$Class:field`/`${Class:field}`, `$BASE:field` и `$CLASS.field` (без definition и rename у встроенных); динамическое `$Class:$field` не разрешается как
+  литеральное поле: `$Class` навигируется и переименовывается как класс, а `$field` — как переменная; в `$hash.$key[value]` запись относится к `$hash`, а `$key` остаётся чтением. Вызовы `^Class:field[.path].method[...]` разрешаются
   по типу статического поля; литеральные пути `@USE`/`^use` и шаблонов
   работают как ссылки документа, а `^include` находится как вызов проектного
   `@include`. Поддерживаются `classDef` в `assignModule`, голые литералы
@@ -167,7 +167,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   override и статически разрешёнными вызовами, классы с `@CLASS`,
   ссылками и `classDef`, а также статические поля проекта: поле с `@GET_*`/`@SET_*`
   переименовывается как общее свойство, поле, заданное только присваиванием
-  `$Class:field[...]`, переименовывается только в статических обращениях.
+  `$Class:field[...]`, переименовывается только в статических обращениях; в динамическом `$Class:$field` переименовываются класс и переменная `$field`, а само динамическое поле как литеральное поле не переименовывается.
   Недопустимые имена и конфликты в области видимости
   отклоняются с сообщением на русском языке.
 
@@ -417,14 +417,14 @@ file.
   directives, control calls `^if`/`^eval`, SQL contexts and method calls on static
   field values `^Class:field[.path].method[...]` are highlighted. Static field
   accesses `$Class:field`, `${Class:field}` and `$CLASS.field` stay plain
-  `variable`/`property` without special `class`, `static` or `defaultLibrary`.
+  `variable`/`property` without special `class`, `static` or `defaultLibrary`; dynamic `$hash.$key[...]` and `$Class:$field` get no `static`, and the nested `$key` and `$field` are highlighted as ordinary variables.
   Semantic token scopes map to the basic palette for themes without semantic token
   colors; lexemes already colored by basic highlighting are not duplicated.
 - Navigation: definition and references for classes, methods, variables, class
   fields (including ORM fields from `addField`/`addFields`), `@GET_*`/`@SET_*`
   properties, `assignModule` modules, `foreach` variables, static fields
-  `$Class:field`/`${Class:field}`, `$BASE:field` and `$CLASS.field` (builtin fields
-  have no definition or rename); literal paths of
+  `$Class:field`/`${Class:field}`, `$BASE:field` and `$CLASS.field` (builtin fields have no definition or rename); dynamic `$Class:$field` is not resolved as a literal field:
+  `$Class` navigates and renames as a class, `$field` as a variable, and in `$hash.$key[value]` the write belongs to `$hash` while `$key` stays a read. Literal paths of
   `@USE`/`^use` and templates work as document links, and `^include` resolves as a
   call to a project `@include`. Supported constructs include `classDef` in
   `assignModule`, bare `path@Class`/`path@Class::constructor` literals, PF2 lazy
@@ -492,7 +492,7 @@ file.
   properties, methods with overrides and statically resolved calls, classes
   with `@CLASS`, references, `classDef` and project static fields (`@GET_*`/`@SET_*`
   — as a shared property, `$Class:field[...]` assignment-only — in static uses
-  only). Invalid names and scope conflicts are
+  only). In dynamic `$Class:$field` the class and the `$field` variable are renamed, while the dynamic field itself is not renamed as a literal field. Invalid names and scope conflicts are
   rejected with a Russian message.
 
 ## Settings

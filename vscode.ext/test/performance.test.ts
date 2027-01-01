@@ -1759,6 +1759,47 @@ describe('untainted-html hot path', () => {
     }
   });
 });
+describe('dynamic path parser hot path', () => {
+  it('parses a representative fixture of dynamic properties and static fields', () => {
+    const text = [
+      '@CLASS',
+      'DynamicPaths',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      ...Array.from({ length: 500 }, (_, i) => `  $hash.$key${i}[value${i}]`),
+      ...Array.from({ length: 500 }, (_, i) => `  $DynamicPaths:$field${i}[value${i}]`),
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    const result = parse(text, { file: 'dynamic_paths.p' });
+    expect(result.errors).toEqual([]);
+    expect(result.symbols.staticFields).toHaveLength(500);
+    expect(
+      result.symbols.staticFields.every((field) => field.dynamic && field.kind === 'write'),
+    ).toBe(true);
+    expect(result.symbols.variables.filter((variable) => variable.dynamicSegment)).toHaveLength(
+      1000,
+    );
+    expect(
+      result.symbols.variables.filter(
+        (variable) => variable.dynamicSegment && variable.kind === 'write',
+      ),
+    ).toEqual([]);
+    expect(
+      result.symbols.variables.filter(
+        (variable) => variable.rawName === 'hash' && variable.kind === 'write',
+      ),
+    ).toHaveLength(500);
+    let pos = 0;
+    for (const token of result.tokens) {
+      expect(token.start).toBe(pos);
+      pos = token.end;
+    }
+    expect(pos).toBe(text.length);
+  });
+});
+
 describe('parser edge hot path', () => {
   it('parses a representative edge fixture with balanced square } and tag boundaries', () => {
     const edgeLines = Array.from({ length: 1000 }, (_, i) => `  ^self.collect[value}${i}]`);
