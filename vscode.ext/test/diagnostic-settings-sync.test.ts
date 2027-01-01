@@ -75,11 +75,9 @@ describe('diagnostic settings sync', () => {
     state.set('second');
     await state.sync.update();
     expect(client.sent).toEqual([]);
-    expect(state.sync.hasDeferredSettings).toBe(true);
     await state.sync.clientStarted(client);
     expect(client.sent).toHaveLength(1);
     expect(client.sent[0]?.settings).toBe('second');
-    expect(state.sync.hasDeferredSettings).toBe(false);
   });
 
   it('queues changes made while the post-start notification is still being sent', async () => {
@@ -104,6 +102,18 @@ describe('diagnostic settings sync', () => {
     ]);
   });
 
+  it('logs a deferred startup send error without rejecting clientStarted', async () => {
+    const state = createSync('off');
+    const client = fakeClient(async () => {
+      throw new Error('startup notification failed');
+    });
+    await state.sync.update();
+    await expect(state.sync.clientStarted(client)).resolves.toBeUndefined();
+    expect(state.errors).toHaveLength(1);
+    expect((state.errors[0] as Error).message).toBe('startup notification failed');
+    expect(client.sent).toHaveLength(1);
+  });
+
   it('logs sendNotification errors without rejecting or breaking the queue', async () => {
     const state = createSync('off');
     let attempts = 0;
@@ -117,7 +127,6 @@ describe('diagnostic settings sync', () => {
     expect(state.errors).toHaveLength(1);
     expect((state.errors[0] as Error).message).toBe('notification failed');
     expect(client.sent).toHaveLength(2);
-    expect(state.sync.client).toBe(client);
   });
 
   it('clears the active client on stop and defers changes until the next start', async () => {
@@ -179,7 +188,6 @@ describe('diagnostic settings sync', () => {
       'onStarted-done',
     ]);
     expect(lifecycle.client).toBe(client);
-    expect(state.sync.client).toBe(client);
   });
 
   it('keeps deferred settings when a start fails and sends them after the next successful start', async () => {
@@ -215,8 +223,6 @@ describe('diagnostic settings sync', () => {
     await starting;
     expect(state.errors).toEqual([]);
     expect(events).toEqual(['start:1']);
-    expect(state.sync.hasDeferredSettings).toBe(true);
-    expect(state.sync.client).toBeUndefined();
     expect(clients[0]?.sent).toEqual([]);
     await lifecycle.start();
     expect(events).toEqual([
@@ -224,7 +230,6 @@ describe('diagnostic settings sync', () => {
       'start:2',
       'delivered:2:during-failed-start',
     ]);
-    expect(state.sync.hasDeferredSettings).toBe(false);
     expect(lifecycle.client).toBeDefined();
   });
 

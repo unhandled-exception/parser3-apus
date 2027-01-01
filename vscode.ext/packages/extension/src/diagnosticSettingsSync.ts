@@ -18,37 +18,26 @@ export interface DiagnosticSettingsSyncOptions<TSettings> {
  */
 export class DiagnosticSettingsSync<TSettings> {
   private activeClient: DiagnosticSettingsClient | undefined;
-  private deferred: TSettings | undefined;
-  private hasDeferred = false;
+  private deferred: { settings: TSettings } | undefined;
   private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: DiagnosticSettingsSyncOptions<TSettings>) {}
 
-  get hasDeferredSettings(): boolean {
-    return this.hasDeferred;
-  }
-
-  get client(): DiagnosticSettingsClient | undefined {
-    return this.activeClient;
-  }
-
   update(): Promise<void> {
-    const snapshot = this.options.read();
+    const settings = this.options.read();
     if (!this.activeClient) {
-      this.deferred = snapshot;
-      this.hasDeferred = true;
+      this.deferred = { settings };
       return Promise.resolve();
     }
-    return this.enqueue(this.activeClient, snapshot);
+    return this.enqueue(this.activeClient, settings);
   }
 
   async clientStarted(client: DiagnosticSettingsClient): Promise<void> {
     this.activeClient = client;
-    if (!this.hasDeferred) return;
-    const snapshot = this.deferred as TSettings;
+    if (!this.deferred) return;
+    const { settings } = this.deferred;
     this.deferred = undefined;
-    this.hasDeferred = false;
-    await this.enqueue(client, snapshot);
+    await this.enqueue(client, settings);
   }
 
   clientStopped(client?: DiagnosticSettingsClient): void {
@@ -61,7 +50,7 @@ export class DiagnosticSettingsSync<TSettings> {
     client: DiagnosticSettingsClient,
     settings: TSettings,
   ): Promise<void> {
-    const send = async (): Promise<void> => {
+    this.queue = this.queue.then(async () => {
       try {
         await this.options.send(client, settings);
       } catch (error) {
@@ -71,12 +60,7 @@ export class DiagnosticSettingsSync<TSettings> {
           // Ошибка логирования не должна ронять расширение и очередь.
         }
       }
-    };
-    const run = this.queue.then(send, send);
-    this.queue = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    return run;
+    });
+    return this.queue;
   }
 }
