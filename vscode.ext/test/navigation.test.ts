@@ -1252,21 +1252,30 @@ describe('navigation', () => {
     };
     const moduleImpl = write(
       'models/alpha_target.p',
-      ['@CLASS', 'ModImpl', '@run[]', '  $result[ok]', ''].join('\n'),
+      ['@CLASS', 'ModImpl', '', '@run[]', '  $result[ok]', ''].join('\n'),
+    );
+    const otherImpl = write(
+      'other/alpha_target.p',
+      ['@CLASS', 'OtherImpl', '', '@run[]', '  $result[ok]', ''].join('\n'),
     );
     const host = write(
       'host.p',
       [
         '@USE',
         'models/alpha_target.p',
+        '',
         '@CLASS',
         'Host',
+        '',
         '@OPTIONS',
         'locals',
+        '',
         '@create[]',
         '  ^self.assignModule[first;models/alpha_target.p@ModImpl]',
         '  ^self.assignModule[second;models/alpha_target.p]',
         '  ^sink[models/alpha_target.p@ModImpl]',
+        '  ^otherSink[other/alpha_target.p@OtherImpl]',
+        '',
         '@run[]',
         '  $result[^self.first.run[]]',
         '  $result2[$self.first.name]',
@@ -1275,58 +1284,92 @@ describe('navigation', () => {
     );
     const ws = openWorkspace(dir, cfg);
     const hostText = fs.readFileSync(host, 'utf8');
-    const refTexts = (locations: Location[]) =>
-      locations.map((location) => {
-        const target = ws.findFileByUri(location.uri)!;
-        const start = positionToOffset(target.text, location.range.start);
-        const end = positionToOffset(target.text, location.range.end);
-        return `${path.basename(target.path)}:${target.text.slice(start, end)}`;
-      });
-    const uniqueCount = (locations: Location[]) =>
-      new Set(
-        locations.map(
-          (location) =>
-            `${location.uri}:${location.range.start.line}:${location.range.start.character}`,
+    const moduleText = fs.readFileSync(moduleImpl, 'utf8');
+    const offsetOfOccurrence = (text: string, needle: string, occurrence: number): number => {
+      let index = -1;
+      for (let i = 0; i <= occurrence; i++) {
+        index = text.indexOf(needle, index + 1);
+        if (index < 0) throw new Error(`needle not found: ${needle}`);
+      }
+      return index;
+    };
+    const locationKey = (
+      file: string,
+      text: string,
+      offset: number,
+      length: number,
+    ): string => {
+      const start = offsetToPosition(text, offset);
+      const end = offsetToPosition(text, offset + length);
+      const target = ws.findFileByUri(uriOf(file))!;
+      return `${path.basename(target.path)}:${start.line}:${start.character}-${end.line}:${end.character}`;
+    };
+    const refKeys = (locations: Location[]): string[] =>
+      locations
+        .map((location) => {
+          const target = ws.findFileByUri(location.uri)!;
+          return `${path.basename(target.path)}:${location.range.start.line}:${location.range.start.character}-${location.range.end.line}:${location.range.end.character}`;
+        })
+        .sort();
+    const uniqueCount = (locations: Location[]): number =>
+      new Set(refKeys(locations)).size;
+
+    const modulePath = 'models/alpha_target.p';
+    const expectedPathKeys = [1, 2, 3]
+      .map((occurrence) =>
+        locationKey(
+          host,
+          hostText,
+          offsetOfOccurrence(hostText, modulePath, occurrence),
+          modulePath.length,
         ),
-      ).size;
-    const lineOf = (needle: string) =>
-      hostText.slice(0, hostText.indexOf(needle)).split('\n').length - 1;
+      )
+      .sort();
+    const pathRefs = refs(ws, host, modulePath, 1, 2);
+    expect(refKeys(pathRefs)).toEqual(expectedPathKeys);
+    expect(uniqueCount(pathRefs)).toBe(pathRefs.length);
+    const literalPathRefs = refs(ws, host, modulePath, 3, 2);
+    expect(refKeys(literalPathRefs)).toEqual(expectedPathKeys);
+    expect(pathRefs.some((location) => location.uri === uriOf(otherImpl))).toBe(false);
 
-    const pathRefs = refs(ws, host, 'models/alpha_target.p', 1, 2);
-    expect(pathRefs).toHaveLength(3);
-    expect(pathRefs.every((location) => location.uri === uriOf(host))).toBe(true);
-    expect(refTexts(pathRefs)).toEqual([
-      'host.p:models/alpha_target.p',
-      'host.p:models/alpha_target.p',
-      'host.p:models/alpha_target.p',
-    ]);
-
+    const expectedClassKeys = [
+      locationKey(moduleImpl, moduleText, moduleText.indexOf('ModImpl'), 'ModImpl'.length),
+      ...[0, 1].map((occurrence) =>
+        locationKey(
+          host,
+          hostText,
+          offsetOfOccurrence(hostText, '@ModImpl', occurrence) + 1,
+          'ModImpl'.length,
+        ),
+      ),
+    ].sort();
     const classRefs = refs(ws, host, '@ModImpl', 0, 2);
+    expect(refKeys(classRefs)).toEqual(expectedClassKeys);
     expect(uniqueCount(classRefs)).toBe(classRefs.length);
-    expect(refTexts(classRefs)).toEqual(
-      expect.arrayContaining(['alpha_target.p:ModImpl', 'host.p:ModImpl']),
-    );
-    expect(refTexts(classRefs).filter((text) => text === 'alpha_target.p:ModImpl')).toHaveLength(1);
-    expect(refTexts(classRefs).filter((text) => text === 'host.p:ModImpl').length).toBeGreaterThanOrEqual(2);
-    expect(classRefs.some((location) => location.uri === uriOf(moduleImpl))).toBe(true);
 
+    const expectedNameKeys = [0, 1, 2]
+      .map((occurrence) =>
+        locationKey(
+          host,
+          hostText,
+          offsetOfOccurrence(hostText, 'first', occurrence),
+          'first'.length,
+        ),
+      )
+      .sort();
     const nameRefs = refs(ws, host, 'first;', 0, 0);
+    expect(refKeys(nameRefs)).toEqual(expectedNameKeys);
     expect(uniqueCount(nameRefs)).toBe(nameRefs.length);
-    expect(refTexts(nameRefs)).toEqual(
-      expect.arrayContaining(['host.p:first', 'host.p:first', 'host.p:first']),
-    );
-    const hostLines = nameRefs
-      .filter((location) => location.uri === uriOf(host))
-      .map((location) => location.range.start.line);
-    expect(hostLines).toEqual(
-      expect.arrayContaining([
-        lineOf('assignModule[first;'),
-        lineOf('^self.first.run'),
-        lineOf('$self.first.name'),
-      ]),
+    const declarationKey = locationKey(
+      host,
+      hostText,
+      offsetOfOccurrence(hostText, 'first', 0),
+      'first'.length,
     );
     const withoutDecl = getReferences(ws, uriOf(host), posOf(host, 'first;', 0, 0), false);
-    expect(withoutDecl).toHaveLength(nameRefs.length - 1);
+    expect(refKeys(withoutDecl)).toEqual(
+      expectedNameKeys.filter((key) => key !== declarationKey),
+    );
   });
 
   it('F19: resolves core via pfModelChainMixin and builds root models from assignModule', () => {

@@ -824,26 +824,46 @@ describe('assignModule and exported fields hot path', () => {
     fs.mkdirSync(cfg, { recursive: true });
     fs.writeFileSync(
       path.join(dir, 'models', 'mod.p'),
-      ['@CLASS', 'ModImpl', '@run[]', '  $result[ok]', ''].join('\n'),
+      ['@CLASS', 'ModImpl', '', '@run[]', '  $result[ok]', ''].join('\n'),
     );
-    for (let i = 0; i < 20; i++) {
+    const fillerFields = Array.from(
+      { length: 100 },
+      (_, index) => `    $.field${index}[]`,
+    ).join('\n');
+    for (let i = 0; i < 21; i++) {
       fs.writeFileSync(
         path.join(dir, `filler${i}.p`),
-        `@CLASS\nFiller${i}\n@run[]\n  $result[ok]\n`,
+        [
+          '@CLASS',
+          `Filler${i}`,
+          '',
+          '@OPTIONS',
+          'locals',
+          '',
+          '@create[]',
+          '  ^self.addFields[',
+          fillerFields,
+          '  ]',
+          '',
+        ].join('\n'),
       );
     }
     const hostPath = path.join(dir, 'host.p');
     const hostText = [
       '@USE',
       'models/mod.p',
+      '',
       '@CLASS',
       'Host',
+      '',
       '@OPTIONS',
       'locals',
+      '',
       '@create[]',
       '  ^pfChainMixin:mixin[$self;$.exportFields[$.tenant[secret]]]',
       '  ^self.assignModule[first;models/mod.p@ModImpl]',
       '  ^sink[models/mod.p@ModImpl]',
+      '',
       '@run[]',
       '  $result[$self.tenant]',
       '  $result2[^self.first.run[]]',
@@ -854,6 +874,7 @@ describe('assignModule and exported fields hot path', () => {
     expect(loaded.errors).toEqual([]);
     const workspace = new WorkspaceManager([dir], loaded.snapshot);
     const project = workspace.getProjects()[0]!;
+    expect(project.getOrmFieldDeclarations().length).toBeGreaterThan(2000);
     const hostFile = project.getFile(hostPath)!;
     const uri = pathToFileURL(hostPath).href;
     const positionOf = (needle: string, delta = 0) =>
@@ -885,13 +906,26 @@ describe('assignModule and exported fields hot path', () => {
       expect(getFiles).toHaveBeenCalledTimes(1);
 
       getFiles.mockClear();
+      const renamePosition = positionOf('$self.tenant', '$self.'.length);
       const rename = getRenameEdits(
         workspace,
         uri,
-        positionOf('$self.tenant', '$self.'.length),
+        renamePosition,
         'newTenant',
       );
       expect('edit' in rename).toBe(true);
+      expect(getFiles).toHaveBeenCalledTimes(3);
+      expect(project.getStats()).toEqual(before);
+
+      getFiles.mockClear();
+      const repeatedRename = getRenameEdits(
+        workspace,
+        uri,
+        renamePosition,
+        'newTenantAgain',
+      );
+      expect('edit' in repeatedRename).toBe(true);
+      expect(getFiles).toHaveBeenCalledTimes(3);
       expect(project.getStats()).toEqual(before);
     } finally {
       getFiles.mockRestore();

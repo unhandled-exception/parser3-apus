@@ -156,18 +156,18 @@ function classDefPathReferences(
   isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
   const locations: TextRangeLocation[] = [];
+  const add = (file: IndexedFile, classDef: { targetPath?: string; pathRange?: Range } | undefined): void => {
+    if (classDef?.targetPath === targetPath && classDef.pathRange) {
+      locations.push(locationAt(file, classDef.pathRange));
+    }
+  };
   for (const binding of project.getModuleBindings(isCancelled)) {
     if (isCancelled?.()) return [];
-    const classDef = binding.classDef;
-    if (classDef?.targetPath === targetPath && classDef.pathRange) {
-      locations.push(locationAt(binding.file, classDef.pathRange));
-    }
+    add(binding.file, binding.classDef);
   }
   for (const literal of project.getClassDefLiterals(isCancelled)) {
     if (isCancelled?.()) return [];
-    if (literal.classDef.targetPath === targetPath && literal.classDef.pathRange) {
-      locations.push(locationAt(literal.file, literal.classDef.pathRange));
-    }
+    add(literal.file, literal.classDef);
   }
   return dedupeLocations(locations);
 }
@@ -810,6 +810,16 @@ function collectResolutionReferences(
         if (
           !includeDeclaration &&
           project.findOrmFieldDeclarationAt(file, range.start)
+        ) {
+          continue;
+        }
+        if (
+          resolution.exportedFields.some(
+            (field) =>
+              field.file === file &&
+              range.start >= field.range.start &&
+              range.end <= field.range.end,
+          )
         ) {
           continue;
         }

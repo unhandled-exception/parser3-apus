@@ -1126,10 +1126,13 @@ describe('static fields', () => {
       'mixin.p': [
         '@CLASS',
         'Host',
+        '',
         '@OPTIONS',
         'locals',
+        '',
         '@create[]',
         '  ^pfChainMixin:mixin[$self;$.exportFields[$.tenant[secret]]]',
+        '',
         '@init[]',
         '  $self.secret[1]',
         '',
@@ -1137,12 +1140,16 @@ describe('static fields', () => {
       'user.p': [
         '@USE',
         'mixin.p',
+        '',
         '@CLASS',
         'User',
+        '',
         '@OPTIONS',
         'locals',
+        '',
         '@create[]',
         '  $self.host[^Host::create[]]',
+        '',
         '@run[]',
         '  $result[$self.host.tenant]',
         '  $result2[$Host:tenant]',
@@ -1169,6 +1176,19 @@ describe('static fields', () => {
       },
       placeholder: 'tenant',
     });
+    const exportedRefs = getReferences(ws, userUri, tenantPosition, true);
+    expect(exportedRefs).toHaveLength(2);
+    expect(
+      exportedRefs
+        .map((location) => {
+          const target = ws.findFileByUri(location.uri)!;
+          const prefix = location.uri === mixinUri ? 'mixin' : 'user';
+          return `${prefix}:${rangeText(target.text, location.range)}`;
+        })
+        .sort(),
+    ).toEqual(['mixin:$.tenant', 'user:tenant']);
+    expect(getReferences(ws, userUri, tenantPosition, false)).toHaveLength(1);
+
     const renamed = getRenameEdits(ws, userUri, tenantPosition, 'renamed');
     expect(editedTexts(renamed)).toEqual(['renamed', 'renamed', 'renamed']);
     expect(renamed.edit.changes?.[mixinUri]).toHaveLength(1);
@@ -1210,10 +1230,15 @@ describe('static fields', () => {
       'hosts.p': [
         '@CLASS',
         'BaseHost',
+        '',
         '@OPTIONS',
         'locals',
+        '',
         '@create[]',
         '  ^pfChainMixin:mixin[$self;$.exportFields[$.baseField[baseSecret] $.shared[sharedSecret]]]',
+        '  $self.plain[1]',
+        '  ^self.assignModule[linked;LinkedModule]',
+        '',
         '@run[]',
         '  $result[ok]',
         '',
@@ -1221,10 +1246,13 @@ describe('static fields', () => {
         '',
         '@CLASS',
         'OtherHost',
+        '',
         '@OPTIONS',
         'locals',
+        '',
         '@create[]',
         '  ^pfChainMixin:mixin[$self;$.exportFields[$.baseField[otherSecret]]]',
+        '',
         '@run[]',
         '  $result[$self.baseField]',
         '',
@@ -1232,10 +1260,13 @@ describe('static fields', () => {
         '',
         '@CLASS',
         'InheritedHost',
+        '',
         '@BASE',
         'BaseHost',
+        '',
         '@OPTIONS',
         'locals',
+        '',
         '@run[]',
         '  $result[$self.baseField]',
         '',
@@ -1243,12 +1274,16 @@ describe('static fields', () => {
         '',
         '@CLASS',
         'OverrideHost',
+        '',
         '@BASE',
         'BaseHost',
+        '',
         '@OPTIONS',
         'locals',
+        '',
         '@create[]',
         '  ^pfChainMixin:mixin[$self;$.exportFields[$.baseField[ownSecret]]]',
+        '',
         '@run[]',
         '  $result[$self.baseField]',
         '',
@@ -1311,12 +1346,72 @@ describe('static fields', () => {
       ].sort((a, b) => a - b),
     );
 
-    expect(getRenameEdits(ws, uri, inheritedPosition, 'shared')).toMatchObject({
-      error: expect.any(String),
+    for (const name of ['shared', 'run', 'linked', 'plain']) {
+      expect(getRenameEdits(ws, uri, inheritedPosition, name)).toMatchObject({
+        error: expect.any(String),
+      });
+    }
+  });
+
+  it('renames exported field declared through chain mixin provider', () => {
+    const { ws, paths } = setupProject({
+      'pf_chain_mixin.p': [
+        '@CLASS',
+        'pfChainMixin',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.mixinField[mixinSecret]]]',
+        '',
+        '@init[]',
+        '  $self.mixinSecret[1]',
+        '',
+      ].join('\n'),
+      'host.p': [
+        '@USE',
+        'pf_chain_mixin.p',
+        '',
+        '@CLASS',
+        'Host',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.own[ownSecret]]]',
+        '',
+        '@run[]',
+        '  $result[$self.mixinField]',
+        '  $result2[$self.own]',
+        '',
+      ].join('\n'),
     });
-    expect(getRenameEdits(ws, uri, inheritedPosition, 'run')).toMatchObject({
-      error: expect.any(String),
+    const hostFile = paths['host.p']!;
+    const mixinFile = paths['pf_chain_mixin.p']!;
+    const hostText = fs.readFileSync(hostFile, 'utf8');
+    const mixinOffset = hostText.indexOf('$self.mixinField') + '$self.'.length;
+    const mixinPosition = offsetToPosition(hostText, mixinOffset);
+    expect(getPrepareRename(ws, uriOf(hostFile), mixinPosition)).toEqual({
+      range: {
+        start: mixinPosition,
+        end: offsetToPosition(hostText, mixinOffset + 'mixinField'.length),
+      },
+      placeholder: 'mixinField',
     });
+    const renamed = getRenameEdits(
+      ws,
+      uriOf(hostFile),
+      mixinPosition,
+      'renamedMixin',
+    );
+    const applied = applyRenameResult(ws, renamed);
+    expect(applied.get(uriOf(mixinFile))).toContain(
+      '$.exportFields[$.renamedMixin[mixinSecret]]',
+    );
+    expect(applied.get(uriOf(hostFile))).toContain('$self.renamedMixin');
+    expect(applied.get(uriOf(hostFile))).toContain('$self.own');
   });
 
   it('does not treat BASE or CLASS keywords as static field class references', () => {

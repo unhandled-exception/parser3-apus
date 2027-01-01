@@ -2977,7 +2977,7 @@ export class ProjectIndex {
     };
   }
 
-  private collectExportedFieldBindings(
+  getExportedFieldBindings(
     className: string,
   ): Map<string, ExportedFieldBinding> {
     const fields = new Map<string, ExportedFieldBinding>();
@@ -2997,10 +2997,6 @@ export class ProjectIndex {
     return fields;
   }
 
-  getExportedFieldBindings(className: string): Map<string, ExportedFieldBinding> {
-    return this.collectExportedFieldBindings(className);
-  }
-
   getExportedFieldDeclaration(
     className: string,
     fieldName: string,
@@ -3010,7 +3006,7 @@ export class ProjectIndex {
   }
 
   getExportedFields(className: string): string[] {
-    return [...this.collectExportedFieldBindings(className).keys()].sort();
+    return [...this.getExportedFieldBindings(className).keys()].sort();
   }
 
   getModuleBindings(isCancelled?: CancellationCheck): ChainModuleBinding[] {
@@ -7479,7 +7475,7 @@ export class ProjectIndex {
           }
           continue;
         }
-        const exported = this.collectExportedFieldBindings(value.className).get(propName);
+        const exported = this.getExportedFieldBindings(value.className).get(propName);
         if (exported) {
           resolution.exportedFields.push(exported);
           if (exported.variableName) {

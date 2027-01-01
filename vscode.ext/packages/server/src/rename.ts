@@ -194,6 +194,15 @@ function exportedFieldDetection(
   };
 }
 
+function exportedFieldFromResolution(
+  file: IndexedFile,
+  range: Range,
+  resolution: ChainSegmentResolution,
+): RenameDetection | undefined {
+  const target = resolution.exportedFields[0];
+  return target ? exportedFieldDetection(file, range, target) : undefined;
+}
+
 function detectRename(
   workspace: WorkspaceManager,
   uri: string,
@@ -350,9 +359,8 @@ function detectRename(
         fieldName: target.fieldName,
       };
     }
-    if (resolution.exportedFields.length > 0) {
-      return exportedFieldDetection(file, range, resolution.exportedFields[0]!);
-    }
+    const exported = exportedFieldFromResolution(file, range, resolution);
+    if (exported) return exported;
     return undefined;
   }
 
@@ -401,9 +409,8 @@ function detectRename(
           fieldName: target.fieldName,
         };
       }
-      if (resolution.exportedFields.length > 0) {
-        return exportedFieldDetection(file, range, resolution.exportedFields[0]!);
-      }
+      const exported = exportedFieldFromResolution(file, range, resolution);
+      if (exported) return exported;
     }
     if (resolution.methods.length > 0) {
       return {
@@ -654,8 +661,9 @@ function detectRename(
               fieldName: target.fieldName,
             };
           }
-          if (resolution.exportedFields.length > 0 && range) {
-            return exportedFieldDetection(file, range, resolution.exportedFields[0]!);
+          if (range) {
+            const exported = exportedFieldFromResolution(file, range, resolution);
+            if (exported) return exported;
           }
         }
       }
@@ -686,13 +694,12 @@ function detectRename(
                 binding: target.binding,
               };
             }
-            if (resolution.exportedFields.length > 0) {
-              return exportedFieldDetection(
-                file,
-                call.receiverRange,
-                resolution.exportedFields[0]!,
-              );
-            }
+            const exported = exportedFieldFromResolution(
+              file,
+              call.receiverRange,
+              resolution,
+            );
+            if (exported) return exported;
             const fieldTarget =
               resolution.fields[0] ?? resolution.unresolvedFields[0];
             if (fieldTarget) {
@@ -961,10 +968,13 @@ function collectFieldEdits(
   className: string,
   fieldName: string,
   newName: string,
-  exportedTarget: boolean,
+  mode: 'field' | 'exported-field',
   isCancelled?: CancellationCheck,
 ): RawEdit[] {
-  const family = classFamily(project, [className], isCancelled);
+  const exportedTarget = mode === 'exported-field';
+  const family = exportedTarget
+    ? new Set<string>()
+    : classFamily(project, [className], isCancelled);
   const edits: RawEdit[] = [];
   const seen = new Set<string>();
   const add = (file: IndexedFile, range: Range): void => {
@@ -1464,7 +1474,7 @@ export function getRenameEdits(
         detection.className,
         detection.fieldName,
         newName,
-        detection.kind === 'exported-field',
+        detection.kind,
         isCancelled,
       ),
       isCancelled,
