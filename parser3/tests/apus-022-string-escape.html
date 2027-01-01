@@ -1,0 +1,116 @@
+@main[]
+  $request:charset[UTF-8]
+  $response:charset[UTF-8]
+  $s[Привет, мир! <tag>&"' a/b\^;@()[]{}:#`^#09^#0A^#0D^#08^#0C^#01]
+  $t[^taint[$s]]
+  html: [^apply-taint[html][$t]]
+
+  <hr />
+  xml: [^apply-taint[xml][$t]]
+
+  <hr />
+  js: [^apply-taint[js][$t]]
+
+  <hr />
+  json: [^apply-taint[json][$t]]
+
+  <hr />
+  uri: [^apply-taint[uri][$t]]
+
+  <hr />
+  file: [^apply-taint[file-spec][$t]]
+
+  <hr />
+  regex: [^apply-taint[regex][$t]]
+
+  <hr />
+  parser: [^apply-taint[parser-code][$t]]
+
+  <hr />
+  header: [^apply-taint[http-header][$t]]
+
+  <hr />
+
+  <hr />
+  js-escape: [^s.js-escape[]]
+
+  <hr />
+  u2028: [^apply-taint[js][^taint[^#E2^#80^#A8]]]
+  u2029: [^apply-taint[json][^taint[^#E2^#80^#A9]]]
+  u20-bad: [^apply-taint[js][^taint[^#E2^#80^#B0]]]
+  u20-short: [^apply-taint[js][^taint[^#E2^#80]]]
+
+  <hr />
+  $w[  a   b^#09^#09c^#0A^#0Ad  ]
+  optimized-html: [^apply-taint[optimized-html][^taint[$w]]]
+  optimized-as-is: [^apply-taint[optimized-as-is][^taint[$w]]]
+  optimized-xml: [^apply-taint[optimized-xml][^taint[$w]]]
+
+  <hr />
+  $bad[^#80^#81a^#82й^#83^#84€^#85]
+  js-bad: [^bad.js-escape[]]
+  html-bad: [^apply-taint[html][^taint[$bad]]]
+
+  <hr />
+  $leg[^#FC^#80^#80^#80^#80^#80]
+  js-legacy: [^leg.js-escape[]]
+  html-legacy: [^apply-taint[html][^taint[$leg]]]
+
+  <hr />
+  $empty[]
+  empty html: [^apply-taint[html][^taint[$empty]]]
+  empty xml: [^apply-taint[xml][^taint[$empty]]]
+  empty js: [^apply-taint[js][^taint[$empty]]]
+  empty json: [^apply-taint[json][^taint[$empty]]]
+  empty uri: [^apply-taint[uri][^taint[$empty]]]
+  empty file: [^apply-taint[file-spec][^taint[$empty]]]
+  empty regex: [^apply-taint[regex][^taint[$empty]]]
+  empty parser: [^apply-taint[parser-code][^taint[$empty]]]
+  empty header: [^apply-taint[http-header][^taint[$empty]]]
+
+  <hr />
+  $u20a[^#E2]
+  $u20b[^#80^#A8]
+  $cord[${u20a}${u20b}]
+  js-u20-cord: [^apply-taint[js][^taint[$cord]]]
+  json-u20-cord: [^apply-taint[json][^taint[$cord]]]
+  mail: [^apply-taint[mail-header][^taint[Привет]]]
+
+  <hr />
+  $request:charset[windows-1251]
+  $response:charset[windows-1251]
+  $w[Привет <tag>&"'^#0A^#09]
+  $cookie:cp[$.value[Привет <tag>] $.expires[session]]
+  $esc[^w.js-escape[]]
+  $jesc[^apply-taint[json][^taint[$w]]]
+  $request:charset[UTF-8]
+  $response:charset[UTF-8]
+  nonutf8-js-escape: [$esc]
+  nonutf8-json: [$jesc]
+
+  <hr />
+  $cookie:gold[$.value[Привет <tag>&"'^#0A] $.expires[session]]
+  cookie-out: [^taint[as-is][$cookie:gold]]
+
+  <hr />
+  $long[]
+  ^for[i](0;40){$long[${long}Привет, мир! <tag>&"' a/b^#09^#0A]}
+  long-html: [^apply-taint[html][^taint[$long]]]
+  long-json: [^apply-taint[json][^taint[$long]]]
+  long-uri: [^apply-taint[uri][^taint[$long]]]
+  long-js: [^apply-taint[js][^taint[$long]]]
+<hr />
+  $request:charset[UTF-8]
+  $response:charset[windows-1251]
+  json-utf8-bad: [^apply-taint[json][^taint[$bad]]]
+  $leg[^#FC^#80^#80^#80^#80^#80]
+  json-utf8-leg: [^apply-taint[json][^taint[$leg]]]
+  $request:charset[UTF-8]
+  $response:charset[UTF-8]
+
+  <hr />
+  $clean_s[<>&"']
+  clean: [^apply-taint[clean][^taint[$clean_s]]]
+
+  <hr />
+  sql-no-conn: ^try-catch{^apply-taint[sql][$t]}

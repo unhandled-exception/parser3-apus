@@ -1,0 +1,150 @@
+@main[]
+  $request:charset[UTF-8]
+  $response:charset[UTF-8]
+  $s[Привет, мир! Hello 0123456789 😀]
+  $empty[]
+  len: [^s.length[]]
+  mid: [^s.mid(2;20)]
+  left: [^s.left(10)]
+  right: [^s.right(10)]
+  pos: [^s.pos[мир]]
+  pos-offset: [^s.pos[мир](5)]
+  pos-miss: [^s.pos[zzz]]
+  startswith: ^if(^s.startswith[Привет]){yes}{no}
+  endswith: ^if(^s.endswith[😀]){yes}{no}
+  removeprefix: [^s.removeprefix[Привет]]
+  removesuffix: [^s.removesuffix[😀]]
+  startswith-empty: ^if(^s.startswith[$empty]){yes}{no}
+  endswith-empty: ^if(^s.endswith[$empty]){yes}{no}
+  removeprefix-miss: [^s.removeprefix[нет]]
+  removesuffix-miss: [^s.removesuffix[нет]]
+
+  <hr />
+  $bad[^#80^#81a^#82й^#83^#84€^#85]
+  bad-len: [^bad.length[]]
+  bad-mid: [^bad.mid(1;3)]
+  bad-right: [^bad.right(2)]
+  bad-pos: [^bad.pos[й]]
+  $leg[^#FC^#80^#80^#80^#80^#80]
+  leg-len: [^leg.length[]]
+  leg-mid: [^leg.mid(0;1)]
+  $long[]
+  ^for[i](0;199){$long[${long}${i}]}
+  long-len: [^long.length[]]
+  long-pos: [^long.pos[199]]
+  long-pos-miss: [^long.pos[zzz]]
+  long-startswith: ^if(^long.startswith[012]){yes}{no}
+
+  <hr />
+  $acc[]
+  $acc-len[]
+  ^for[i](0;20){
+    $acc[${acc}${i}]
+    $acc-len[^acc.length[]]
+  }
+  acc-len: [$acc-len]
+  acc-text: [$acc]
+  removeprefix-empty: [^s.removeprefix[$empty]]
+  removesuffix-empty: [^s.removesuffix[$empty]]
+  pos-cord-offset: [^long.pos[199](190)]
+  pos-cord-miss: [^long.pos[zzz](100)]
+  $sur[^#ED^#A0^#80]
+  sur-len: [^sur.length[]]
+  sur-mid: [^sur.mid(0;1)]
+  sur-upper: [^sur.upper[]]
+  pos-empty: [^s.pos[$empty]]
+  pos-offset-past: [^s.pos[мир](1000)]
+  bad-startswith: ^if(^bad.startswith[^#80^#81]){yes}{no}
+  bad-endswith: ^if(^bad.endswith[^#84^#85]){yes}{no}
+  leg-startswith: ^if(^leg.startswith[^#FC^#80]){yes}{no}
+  startswith-long: ^if(^s.startswith[Привет, мир! Hello 0123456789 😀 extra]){yes}{no}
+  endswith-long: ^if(^s.endswith[extra Привет, мир! Hello 0123456789 😀]){yes}{no}
+  $affixes[^array::create[zzz;Привет]]
+  startswith-array: ^if(^s.startswith[$affixes]){yes}{no}
+  $suffixes[^array::create[zzz;😀]]
+  endswith-array: ^if(^s.endswith[$suffixes]){yes}{no}
+  pos-boundary-before: [^s.pos[мир](7)]
+  pos-boundary-at: [^s.pos[мир](8)]
+  pos-boundary-after: [^s.pos[мир](9)]
+  $long_prefix[The quick brown fox jumps over the lazy dog. ]
+  $mix_long[${long_prefix}Привет 😀 хвост]
+  mix-len: [^mix_long.length[]]
+  mix-mid: [^mix_long.mid(43;5)]
+  mix-right: [^mix_long.right(8)]
+  mix-pos: [^mix_long.pos[Привет]]
+  mix-left: [^mix_long.left(47)]
+
+  <hr />
+  $trim_src[  Привет, мир  ]
+  trim: [^trim_src.trim[]]
+  trim-left: [^trim_src.trim[left]]
+  trim-right: [^trim_src.trim[right]]
+  trim-chars: [^trim_src.trim[both; ,]]
+  $trim_utf[🙂Привет🙂]
+  trim-utf: [^trim_utf.trim[both;🙂]]
+
+  <hr />
+  $split_src[a,b,,c]
+  $split_arr[^split_src.split[,;a]]
+  split-count: ^split_arr.count[]
+  split-0: [$split_arr.0]
+  split-1: [$split_arr.1]
+  split-2: [$split_arr.2]
+  split-3: [$split_arr.3]
+  $split_rarr[^split_src.split[,;ra]]
+  rsplit-count: ^split_rarr.count[]
+  rsplit-0: [$split_rarr.0]
+  rsplit-3: [$split_rarr.3]
+  $empty_split[^empty.split[,]]
+  empty-split-count: ^empty_split.count[]
+
+  <hr />
+  $rep_src[a-b-c]
+  replace-pair: [^rep_src.replace[-;+]]
+  replace-miss: [^rep_src.replace[z;Z]]
+  $rep_table[^table::create{from	to
+-	_
+b	B
+}]
+  replace-table: [^rep_src.replace[$rep_table]]
+
+  <hr />
+  $rpos_src[ababa]
+  rpos: [^rpos_src.rpos[ba]]
+  rpos-2: [^rpos_src.rpos[ba](2)]
+  rpos-miss: [^rpos_src.rpos[zz]]
+  base64-rt: [^string:base64[^s.base64[]]]
+
+  <hr />
+  normalize: [^s.normalize[]]
+  js-unescape: [^string:js-unescape[%u041F%u0440%u0438%u0432%u0435%u0442]]
+  $idna_domain[пример.рф]
+  $idna_encoded[^idna_domain.idna[]]
+  idna-enc: [$idna_encoded]
+  idna-dec: [^string:idna[$idna_encoded]]
+  $match_src[Привет, мир!]
+  $match_result[^match_src.match[мир]]
+  match-count: ^match_result.count[]
+  $num_d[42]
+  format-double: [^num_d.format[%05d]]
+  $num_f[3.5]
+  format-float: [^num_f.format[%.2f]]
+  sql-error: ^try-catch{^string:sql{select 1}}
+
+  <hr />
+  lpos: [^s.lpos[мир]]
+  $ls[^s.lsplit[мир]]
+  lsplit-count: ^ls.count[]
+  lsplit-piece: [$ls.piece]
+  $num[42]
+  int-val: ^num.int[]
+  double-val: ^num.double[]
+  contains-empty: ^if(^empty.contains[key]){yes}{no}
+  plus: [${s} мир]
+  eq: ^if($s eq 'Привет, мир! Hello 0123456789 😀'){yes}{no}
+
+  <hr />
+  invalid taint language: ^try-catch{^taint[no-such][x]}
+  unknown charset: ^try-catch{$response:charset[no-such]}
+  invalid apply-taint language: ^try-catch{^apply-taint[no-such;$request:charset]}
+  NUL string decode rejected: ^try-catch{^string:base64[QQBC]}
