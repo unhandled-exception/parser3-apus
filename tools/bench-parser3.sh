@@ -24,6 +24,9 @@ Options:
   --binary NAME:PATH  benchmark an existing parser3 binary instead of
                       building it (repeatable)
   --fixtures DIR      fixture directory (default: bench/parser3)
+  --scenario NAME     measure only the named scenario (repeatable);
+                      default: compile, runtime and every other
+                      <name>.html in the fixtures directory
   --repeats N         timed samples per scenario (default: 3)
   --warmup N          warmup samples per scenario (default: 1)
   --help, -h          show this help
@@ -34,8 +37,10 @@ Output columns:
   rss_kb_median, rss_kb_spread, binary_bytes
 
 metric_ms is the internal time reported by the fixture: compile time
-for scenario 'compile' and execution time for scenario 'runtime'.
-spread is max - min over timed samples.
+for scenario 'compile' and execution time for other scenarios. spread
+is max - min over timed samples. Additional BENCH name=value lines are
+aggregated into the 'named metrics' table: variant, scenario, metric,
+value_median, value_spread.
 
 Environment:
   CC, CXX             compiler commands; CXXFLAGS is set per variant
@@ -149,10 +154,26 @@ add_binary_spec() {
 }
 
 fixtures="$ROOT/bench/parser3"
+scenario_list=
 repeats=3
 warmup=1
 variants_given=0
 binaries_given=0
+
+add_scenario() {
+	_scenario=$1
+	case "$_scenario" in
+		''|*[!A-Za-z0-9_.-]*)
+			usage_error "invalid scenario name '$_scenario': use [A-Za-z0-9_.-]"
+			;;
+	esac
+	case " $scenario_list " in
+		*" $_scenario "*)
+			usage_error "duplicate scenario name: $_scenario"
+			;;
+	esac
+	scenario_list="$scenario_list $_scenario"
+}
 
 while [ $# -gt 0 ]; do
 	arg=$1
@@ -190,6 +211,15 @@ while [ $# -gt 0 ]; do
 			;;
 		--fixtures=*)
 			fixtures=${arg#--fixtures=}
+			shift
+			;;
+		--scenario)
+			[ $# -ge 2 ] || usage_error "--scenario requires a value"
+			add_scenario "$2"
+			shift 2
+			;;
+		--scenario=*)
+			add_scenario "${arg#--scenario=}"
 			shift
 			;;
 		--repeats|--repeats=*)
@@ -237,9 +267,28 @@ if [ "$variants_given" -eq 0 ] && [ "$binaries_given" -eq 0 ]; then
 fi
 
 [ -d "$fixtures" ] || die "fixtures directory not found: $fixtures"
-for fixture in auto.p compile.html runtime.html; do
-	[ -f "$fixtures/$fixture" ] || die "fixtures directory '$fixtures' is missing $fixture"
+[ -f "$fixtures/auto.p" ] || die "fixtures directory '$fixtures' is missing auto.p"
+for scenario in compile runtime; do
+	[ -f "$fixtures/$scenario.html" ] || die "fixtures directory '$fixtures' is missing $scenario.html"
 done
+if [ -z "$scenario_list" ]; then
+	add_scenario compile
+	add_scenario runtime
+	for path in "$fixtures"/*.html; do
+		[ -f "$path" ] || continue
+		_scenario=${path##*/}
+		_scenario=${_scenario%.html}
+		case "$_scenario" in
+			compile|runtime) continue ;;
+		esac
+		add_scenario "$_scenario"
+	done
+else
+	for scenario in $scenario_list; do
+		[ -f "$fixtures/$scenario.html" ] || die "fixtures directory '$fixtures' has no scenario '$scenario'"
+	done
+fi
+scenarios=${scenario_list# }
 fixtures=$(CDPATH= cd -- "$fixtures" && pwd)
 
 ready_file="$TMP_ROOT/variants.ready"
@@ -249,9 +298,16 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 	if [ "$kind" = binary ]; then
 		[ -f "$payload" ] && [ -x "$payload" ] || die "binary for variant '$name' is not executable: $payload"
 		# Snapshot external binaries before any variant build overwrites
-		# bin/parser3; the caller may pass ./bin/parser3 as a baseline.
-		_payload="$TMP_ROOT/input-$name"
-		cp "$payload" "$_payload" || die "cannot copy binary for variant '$name': $payload"
+		# bin/parser3; keep runtime libraries next to the snapshot so
+		# @loader_path/lib ($ORIGIN/lib) resolves for --binary too.
+		_src=$payload
+		_dir="$TMP_ROOT/binary-$name"
+		mkdir -p "$_dir" || die "cannot create snapshot directory for variant '$name'"
+		_payload="$_dir/parser3"
+		cp "$_src" "$_payload" || die "cannot copy binary for variant '$name': $_src"
+		if [ -d "$(dirname "$_src")/lib" ]; then
+			cp -R "$(dirname "$_src")/lib" "$_dir/lib" || die "cannot copy runtime libraries for variant '$name'"
+		fi
 		payload=$_payload
 	fi
 	printf '%s|%s|%s|%s|%s\n' "$name" "$kind" "$payload" "$cxxflags" "$build_args" >> "$ready_file"
@@ -395,13 +451,16 @@ echo "=== Parser3 benchmark ==="
 echo "host: $host"
 echo "compiler: $compiler"
 echo "fixtures: $fixtures"
+echo "scenarios: $scenarios"
 echo "repeats: $repeats"
 echo "warmup: $warmup"
 variants_list=$(awk -F '|' '{ printf "%s%s", sep, $1; sep=" " }' "$variants_file")
 echo "variants: $variants_list"
 
 results="$TMP_ROOT/results.tsv"
+metrics_results="$TMP_ROOT/metrics.tsv"
 : > "$results"
+: > "$metrics_results"
 
 while IFS='|' read -r name kind payload cxxflags build_args; do
 	[ -n "$name" ] || continue
@@ -414,15 +473,20 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 			die "build failed for variant '$name'"
 		fi
 		[ -x "$ROOT/bin/parser3" ] || die "apus build did not produce bin/parser3 for variant '$name'"
-		bin="$TMP_ROOT/bin-$name"
+		bin_dir="$TMP_ROOT/build-$name"
+		mkdir -p "$bin_dir" || die "cannot create binary directory for variant '$name'"
+		bin="$bin_dir/parser3"
 		cp "$ROOT/bin/parser3" "$bin" || die "cannot save binary for variant '$name'"
+		if [ -d "$ROOT/bin/lib" ]; then
+			cp -R "$ROOT/bin/lib" "$bin_dir/lib" || die "cannot copy runtime libraries for variant '$name'"
+		fi
 	else
 		bin=$payload
 	fi
 	[ -x "$bin" ] || die "binary for variant '$name' is not executable: $bin"
 	bin_bytes=$(wc -c < "$bin" | tr -d ' ')
 
-	for scenario in compile runtime; do
+	for scenario in $scenarios; do
 		echo "--- measuring $name / $scenario" >&2
 		sample=0
 		total_samples=$((warmup + repeats))
@@ -445,23 +509,49 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 				cat "$err_file" >&2
 				die "fixture '$scenario' failed for variant '$name' with exit code $child_status"
 			fi
-			metric_s=$(awk '
-				/BENCH metric_s=/ {
-					for (i = 1; i <= NF; i++)
-						if ($i ~ /^metric_s=/) {
-							sub(/^metric_s=/, "", $i);
-							print $i;
-							exit
+			metrics_sample="$TMP_ROOT/metrics-$name-$scenario.tsv"
+			metric_s_file="$TMP_ROOT/metric-s-$name-$scenario.txt"
+			: > "$metrics_sample"
+			: > "$metric_s_file"
+			if ! awk -v out="$metrics_sample" -v msout="$metric_s_file" -v v="$name" -v s="$scenario" '
+				/^[[:space:]]*BENCH([[:space:]]|$)/ {
+					if (NF < 2) {
+						print "empty BENCH line";
+						exit 2;
+					}
+					for (i = 2; i <= NF; i++) {
+						if ($i !~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
+							print "invalid BENCH metric " $i;
+							exit 2;
 						}
+						key = $i;
+						sub(/=.*/, "", key);
+						value = $i;
+						sub(/^[^=]*=/, "", value);
+						if (value !~ /^[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?$/) {
+							print "invalid BENCH metric " key "=" value;
+							exit 2;
+						}
+						if (key in seen) {
+							print "duplicate BENCH metric " key;
+							exit 2;
+						}
+						seen[key] = 1;
+						if (key == "metric_s")
+							printf "%s\n", value > msout;
+						else
+							printf "%s\t%s\t%s\t%s\n", v, s, key, value > out;
+					}
 				}
-			' "$out_file")
+			' "$out_file" >"$TMP_ROOT/metrics-parse.log" 2>&1; then
+				cat "$TMP_ROOT/metrics-parse.log" >&2
+				die "fixture '$scenario' produced invalid BENCH metric for variant '$name'"
+			fi
+			metric_s=$(cat "$metric_s_file")
 			if [ -z "$metric_s" ]; then
 				cat "$out_file" >&2
 				[ ! -s "$err_file" ] || cat "$err_file" >&2
 				die "fixture '$scenario' produced no BENCH metric_s for variant '$name'"
-			fi
-			if ! awk -v m="$metric_s" 'BEGIN { exit !(m ~ /^[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?$/) }'; then
-				die "fixture '$scenario' produced invalid metric '$metric_s' for variant '$name'"
 			fi
 			if [ "$sample" -ge "$warmup" ]; then
 				awk -v v="$name" -v s="$scenario" \
@@ -469,11 +559,31 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 					-v c="$cpu_us" -v r="$rss_kb" -v b="$bin_bytes" \
 					'BEGIN { printf "%s\t%s\t%.3f\t%.3f\t%.3f\t%s\t%s\n", v, s, m * 1000, w / 1000, c / 1000, r, b }' \
 					>> "$results"
+				if [ -s "$metrics_sample" ]; then
+					cat "$metrics_sample" >> "$metrics_results"
+				fi
 			fi
 			sample=$((sample + 1))
 		done
 	done
 done < "$variants_file"
+
+if [ -s "$metrics_results" ]; then
+	if ! awk -F '\t' -v repeats="$repeats" '
+		{ count[$1 SUBSEP $2 SUBSEP $3]++ }
+		END {
+			bad = 0;
+			for (key in count)
+				if (count[key] != repeats) {
+					print "named metric appears in " count[key] " of " repeats " samples" > "/dev/stderr";
+					bad = 1;
+				}
+			exit bad;
+		}
+	' "$metrics_results"; then
+		die "named metrics differ between repeats"
+	fi
+fi
 
 awk -F '\t' '
 function sort_values(a, n,    i, j, t) {
@@ -525,3 +635,49 @@ END {
 	}
 }
 ' "$results"
+
+if [ -s "$metrics_results" ]; then
+	echo
+	echo "=== named metrics ==="
+	awk -F '\t' '
+function sort_values(a, n,    i, j, t) {
+	for (i = 1; i < n; i++)
+		for (j = 1; j <= n - i; j++)
+			if (a[j] + 0 > a[j + 1] + 0) {
+				t = a[j];
+				a[j] = a[j + 1];
+				a[j + 1] = t;
+			}
+}
+function median(a, n) {
+	if (n % 2 == 1)
+		return a[(n + 1) / 2] + 0;
+	return (a[n / 2] + 0 + a[n / 2 + 1] + 0) / 2;
+}
+function spread(a, n) {
+	return (a[n] + 0) - (a[1] + 0);
+}
+{
+	key = $1 SUBSEP $2 SUBSEP $3;
+	if (!(key in seen)) {
+		seen[key] = 1;
+		order[++nk] = key;
+		variant[key] = $1;
+		scenario[key] = $2;
+		metric[key] = $3;
+	}
+	values[key] = values[key] " " $4;
+}
+END {
+	print "variant\tscenario\tmetric\tvalue_median\tvalue_spread";
+	for (k = 1; k <= nk; k++) {
+		key = order[k];
+		n = split(values[key], a, " ");
+		sort_values(a, n);
+		printf "%s\t%s\t%s\t%.6f\t%.6f\n",
+			variant[key], scenario[key], metric[key],
+			median(a, n), spread(a, n);
+	}
+}
+' "$metrics_results"
+fi

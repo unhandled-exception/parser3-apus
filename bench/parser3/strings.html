@@ -1,0 +1,316 @@
+@main[]
+  $request:charset[UTF-8]
+  $response:charset[UTF-8]
+  $ascii_short[The quick brown fox jumps over the lazy dog. 0123456789]
+  $mixed_short[Привет, мир! Hello, world! 0123456789]
+  $ascii_unit[The quick brown fox jumps over the lazy dog. 0123456789 ]
+  $ascii_long[]
+  ^for[i](0;12){$ascii_long[${ascii_long}${ascii_unit}]}
+
+  $mixed_unit[Привет, мир! Hello, world! 0123456789 <tag>&"' a/b^#0A^#09 ]
+  $mixed_long[]
+  ^for[i](0;12){$mixed_long[${mixed_long}${mixed_unit}]}
+
+  $cyr_short[Привет, мир! Ёжик в тумане]
+  $cyr_unit[Привет, мир! Ёжик в тумане. ]
+  $cyr_long[]
+  ^for[i](0;12){$cyr_long[${cyr_long}${cyr_unit}]}
+
+  $padded[  ^#09 ${mixed_long}  ^#09 ]
+  $tainted[^taint[$mixed_long]]
+  $encoded[^mixed_long.base64[]]
+  $split_source[один два три четыре пять шесть семь восемь девять десять]
+  $split_source[${split_source} одиннадцать двенадцать]
+  $total(0)
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<20000){
+    $x[^ascii_short.length[]]
+    $x[^mixed_short.length[]]
+    $x[^ascii_long.length[]]
+    $x[^mixed_long.length[]]
+    $x[^cyr_short.length[]]
+    $x[^cyr_long.length[]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH length=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<20000){
+    $x[^mixed_long.mid(10;200)]
+    $x[^mixed_long.mid(300;100)]
+    $x[^cyr_long.mid(10;200)]
+    $x[^cyr_long.mid(300;100)]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH mid=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<20000){
+    $x[^mixed_long.pos[notfound]]
+    $x[^mixed_long.pos[Hello]]
+    $x[^cyr_long.pos[Ёжик]]
+    $x[^cyr_long.pos[нет]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH pos=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<20000){
+    $x[^padded.trim[]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH trim=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<2000){
+    $x[^mixed_long.upper[]]
+    $x[^ascii_long.upper[]]
+    $x[^cyr_short.upper[]]
+    $x[^cyr_long.upper[]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH upper=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<2000){
+    $x[^mixed_long.lower[]]
+    $x[^ascii_long.lower[]]
+    $x[^cyr_short.lower[]]
+    $x[^cyr_long.lower[]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH lower=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<10000){
+    $x[^apply-taint[as-is][$tainted]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH untaint_as_is=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<10000){
+    $x[^apply-taint[html][$tainted]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH untaint_html=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<10000){
+    $x[^apply-taint[json][$tainted]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH untaint_json=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<10000){
+    $x[^apply-taint[uri][$tainted]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH untaint_uri=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<10000){
+    $x[^mixed_long.js-escape[]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH js_escape=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<3000){
+    $x[^split_source.split[ ]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH split=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<10000){
+    $x[^mixed_long.base64[]]
+    $x[^string:base64[$encoded]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH base64=$d
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<20000){
+    $x[^string:unescape[uri;$mixed_long;$.charset[windows-1251]]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH charset_1251_to_utf8=$d
+  $request:charset[windows-1251]
+
+  $i(0)
+  $r0[$status:rusage]
+
+  ^while($i<10000){
+    $x[^string:unescape[uri;$mixed_long;$.charset[UTF-8]]]
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $request:charset[UTF-8]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH charset_utf8_to_1251=$d
+  $gc_n(3000)
+  $gc_every(300)
+
+  ^memory:auto-compact(0)
+
+  ^memory:compact[]
+  $t0[$status:rusage]
+  ^gc_workload[$gc_n;$mixed_long;$tainted]
+  $t1[$status:rusage]
+  $m0[$status:memory]
+  $d($t1.tv_sec-$t0.tv_sec+($t1.tv_usec-$t0.tv_usec)/1000000)
+  $cpu($t1.utime+$t1.stime-$t0.utime-$t0.stime)
+  BENCH gc_off=$d
+  BENCH gc_off_cpu=$cpu
+  BENCH gc_off_used=$m0.used
+  BENCH gc_off_free=$m0.free
+  BENCH gc_off_ever=$m0.ever_allocated_since_compact
+  BENCH gc_off_ever_start=$m0.ever_allocated_since_start
+
+  ^memory:compact[]
+
+  $i(0)
+  $pause(0)
+  $count(0)
+  $t0[$status:rusage]
+
+  ^while($i<$gc_n){
+    $x[^mixed_long.upper[]]
+    $x[^mixed_long.mid(10;200)]
+    $x[^mixed_long.pos[Hello]]
+    $x[^apply-taint[html][$tainted]]
+    $x[^mixed_long.js-escape[]]
+    ^if($i%$gc_every==0){
+      $c0[$status:rusage]
+      ^memory:compact[]
+      $c1[$status:rusage]
+      $pause($pause+$c1.tv_sec-$c0.tv_sec+($c1.tv_usec-$c0.tv_usec)/1000000)
+      $count($count+1)
+    }
+    $i($i+1)
+  }
+  $t1[$status:rusage]
+  $m1[$status:memory]
+  $d($t1.tv_sec-$t0.tv_sec+($t1.tv_usec-$t0.tv_usec)/1000000)
+  $cpu($t1.utime+$t1.stime-$t0.utime-$t0.stime)
+  BENCH gc_compact=$d
+  BENCH gc_compact_cpu=$cpu
+  BENCH gc_compact_pause=$pause
+  BENCH gc_compact_count=$count
+  BENCH gc_compact_used=$m1.used
+  BENCH gc_compact_free=$m1.free
+  BENCH gc_compact_ever=$m1.ever_allocated_since_compact
+  BENCH gc_compact_ever_start=$m1.ever_allocated_since_start
+
+  ^memory:auto-compact(0)
+
+  ^memory:compact[]
+  $a(0)
+
+  ^while($a<5){
+    $level($a+1)
+    ^memory:compact[]
+    ^memory:auto-compact($level)
+    $t0[$status:rusage]
+    ^gc_workload[$gc_n;$mixed_long;$tainted]
+    $t1[$status:rusage]
+    ^memory:auto-compact(0)
+    $m[$status:memory]
+    $d($t1.tv_sec-$t0.tv_sec+($t1.tv_usec-$t0.tv_usec)/1000000)
+    $cpu($t1.utime+$t1.stime-$t0.utime-$t0.stime)
+    BENCH gc_auto_${level}=$d
+    BENCH gc_auto_${level}_cpu=$cpu
+    BENCH gc_auto_${level}_used=$m.used
+    BENCH gc_auto_${level}_free=$m.free
+    BENCH gc_auto_${level}_ever=$m.ever_allocated_since_compact
+    BENCH gc_auto_${level}_ever_start=$m.ever_allocated_since_start
+    $a($a+1)
+  }
+
+  BENCH metric_s=$total
+
+@gc_workload[n;mixed;taint]
+  $gw_i(0)
+
+  ^while($gw_i<$n){
+    $gw_x[^mixed.upper[]]
+    $gw_x[^mixed.mid(10;200)]
+    $gw_x[^mixed.pos[Hello]]
+    $gw_x[^apply-taint[html][$taint]]
+    $gw_x[^mixed.js-escape[]]
+    $gw_i($gw_i+1)
+  }

@@ -1,0 +1,49 @@
+@main[]
+  $request:charset[UTF-8]
+  $response:charset[UTF-8]
+  ^memory:auto-compact(0)
+  ^memory:compact[]
+
+  $n(6000)
+  $every(600)
+  $item_count(40)
+  $label[Синтетическая запись списка]
+  $list[^array::create[]]
+  $i(0)
+  $pause(0)
+  $count(0)
+
+  $r0[$status:rusage]
+  ^while($i<$n){
+    $batch[^array::create[]]
+    $j(0)
+    ^while($j<$item_count){
+      $item[^hash::create[]]
+      $item.id($j)
+      $item.label[$label-$j]
+      $item.note[^taint[as-is][строка-$i-$j и ещё немного текста]]
+      ^batch.push[$item]
+      $j($j+1)
+    }
+    ^list.push[$batch]
+    ^if($i%$every==0){
+      $c0[$status:rusage]
+      ^memory:compact[]
+      $c1[$status:rusage]
+      $pause($pause+$c1.tv_sec-$c0.tv_sec+($c1.tv_usec-$c0.tv_usec)/1000000)
+      $count($count+1)
+    }
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $m[$status:memory]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $cpu($r1.utime+$r1.stime-$r0.utime-$r0.stime)
+  BENCH metric_s=$d
+  BENCH compact_cpu=$cpu
+  BENCH compact_pause=$pause
+  BENCH compact_count=$count
+  BENCH compact_used=$m.used
+  BENCH compact_free=$m.free
+  BENCH compact_ever=$m.ever_allocated_since_compact
+  BENCH compact_ever_start=$m.ever_allocated_since_start
