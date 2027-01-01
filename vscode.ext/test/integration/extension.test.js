@@ -418,6 +418,99 @@ suite('Parser3 APUS extension integration', function () {
     }
   });
 
+  test('diagnostic setting changes during slow start and restart are applied', async function () {
+    const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
+    assert.ok(ext);
+    const api = await ext.activate();
+    const config = vscode.workspace.getConfiguration('parser3-apus');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-diag-sync-'));
+    const bundledServer = path.join(ext.extensionPath, 'dist', 'server.js');
+    const marker = path.join(dir, 'server-started.marker');
+    const wrapper = path.join(dir, 'slow-server.sh');
+    const shellQuote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;
+    fs.writeFileSync(
+      wrapper,
+      `#!/bin/sh\n: > ${shellQuote(marker)}\nsleep 0.5\nexec node ${shellQuote(bundledServer)} "$@"\n`,
+      { mode: 0o755 },
+    );
+    fs.chmodSync(wrapper, 0o755);
+    const content = [
+      '@CLASS',
+      'SlowDiag',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  $lUnused[1]',
+      '  $result[$missing]',
+      '',
+    ].join('\n');
+    const clearMarker = () => {
+      if (fs.existsSync(marker)) fs.unlinkSync(marker);
+    };
+    const waitStartedAfter = async (offset) => {
+      const started = await waitFor(
+        () => api.getOutputText().slice(offset).includes('[info] language server started'),
+        8000,
+      );
+      assert.ok(started, `language server started:\n${api.getOutputText().slice(offset)}`);
+    };
+    const openWithDiagnostics = async (name) => {
+      const opened = await openParser3(content, name);
+      const settled = await waitFor(() => {
+        const diagnostics = vscode.languages.getDiagnostics(opened.doc.uri);
+        return diagnostics.some((diagnostic) => diagnostic.code === 'undefined-local');
+      }, 5000);
+      assert.ok(settled, `diagnostics published for ${name}`);
+      return vscode.languages.getDiagnostics(opened.doc.uri).map((diagnostic) => diagnostic.code);
+    };
+    try {
+      await config.update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+      await config.update('server.path', undefined, vscode.ConfigurationTarget.Global);
+      await config.update('diagnostics.unused-local', 'information', vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+
+      clearMarker();
+      const startOffset = api.getOutputText().length;
+      await config.update('server.path', wrapper, vscode.ConfigurationTarget.Global);
+      const slowStart = await waitFor(() => fs.existsSync(marker), 5000);
+      assert.ok(slowStart, 'slow server started');
+      await config.update('diagnostics.unused-local', 'off', vscode.ConfigurationTarget.Global);
+      await waitStartedAfter(startOffset);
+      const startCodes = await openWithDiagnostics('diag_start.p');
+      assert.ok(
+        !startCodes.includes('unused-local'),
+        `unused-local must be off after slow start: ${startCodes.join(',')}`,
+      );
+
+      await config.update('diagnostics.unused-local', 'warning', vscode.ConfigurationTarget.Global);
+      const activeCodes = await openWithDiagnostics('diag_active.p');
+      assert.ok(
+        activeCodes.includes('unused-local'),
+        `unused-local must be warning after active change: ${activeCodes.join(',')}`,
+      );
+
+      await config.update('diagnostics.unused-local', 'information', vscode.ConfigurationTarget.Global);
+      clearMarker();
+      const restartOffset = api.getOutputText().length;
+      const restarting = vscode.commands.executeCommand('parser3-apus.restartServer');
+      const slowRestart = await waitFor(() => fs.existsSync(marker), 5000);
+      assert.ok(slowRestart, 'slow server started during restart');
+      await config.update('diagnostics.unused-local', 'off', vscode.ConfigurationTarget.Global);
+      await restarting;
+      await waitStartedAfter(restartOffset);
+      const restartCodes = await openWithDiagnostics('diag_restart.p');
+      assert.ok(
+        !restartCodes.includes('unused-local'),
+        `unused-local must be off after slow restart: ${restartCodes.join(',')}`,
+      );
+    } finally {
+      await config.update('diagnostics.unused-local', undefined, vscode.ConfigurationTarget.Global);
+      await config.update('server.path', undefined, vscode.ConfigurationTarget.Global);
+      await config.update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+    }
+  });
+
   test('concurrent document opens and server.path changes start one language server', async function () {
     const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
     assert.ok(ext);

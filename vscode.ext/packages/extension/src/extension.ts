@@ -8,6 +8,7 @@ import {
 } from 'vscode-languageclient/node';
 import { DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES } from './classPrefixes';
 import { ClientLifecycle } from './clientLifecycle';
+import { DiagnosticSettingsSync } from './diagnosticSettingsSync';
 import { configurationChangeEffects } from './configChanges';
 import { DEFAULT_DIAGNOSTIC_RULE_LEVELS, DIAGNOSTIC_RULE_IDS } from './diagnosticRules';
 import { applyCommentAwareIndent, IndentMode } from './indent';
@@ -39,7 +40,13 @@ interface ActiveClient {
   process?: cp.ChildProcess | undefined;
 }
 
+interface DiagnosticSettingsSnapshot {
+  rules: Record<string, string>;
+  methodDocMarkerClassPrefixes: string[];
+}
+
 let lifecycle: ClientLifecycle<ActiveClient> | undefined;
+let diagnosticSettingsSync: DiagnosticSettingsSync<DiagnosticSettingsSnapshot> | undefined;
 let output: vscode.OutputChannel;
 let extensionContext: vscode.ExtensionContext;
 const outputLog: string[] = [];
@@ -86,10 +93,7 @@ function diagnosticMethodDocMarkerClassPrefixes(): string[] {
   return prefixes;
 }
 
-function diagnosticSettings(): {
-  rules: Record<string, string>;
-  methodDocMarkerClassPrefixes: string[];
-} {
+function diagnosticSettings(): DiagnosticSettingsSnapshot {
   return {
     rules: diagnosticRuleSettings(),
     methodDocMarkerClassPrefixes: diagnosticMethodDocMarkerClassPrefixes(),
@@ -121,7 +125,9 @@ function serverInvocation(args: string[]): ServerInvocation {
   });
 }
 
-function createClientLifecycle(): ClientLifecycle<ActiveClient> {
+function createClientLifecycle(
+  settingsSync: DiagnosticSettingsSync<DiagnosticSettingsSnapshot>,
+): ClientLifecycle<ActiveClient> {
   return new ClientLifecycle<ActiveClient>({
     create: () => {
       const invocation = serverInvocation(['--stdio']);
@@ -155,6 +161,7 @@ function createClientLifecycle(): ClientLifecycle<ActiveClient> {
       }
     },
     stop: async (active) => {
+      settingsSync.clientStopped(active.client);
       await stopServerProcess({
         client: active.client,
         child: active.process,
@@ -162,10 +169,12 @@ function createClientLifecycle(): ClientLifecycle<ActiveClient> {
         log: (line) => output.appendLine(line),
       });
     },
-    onStarted: ({ label }) => {
+    onStarted: async ({ label, client }) => {
+      await settingsSync.clientStarted(client);
       output.appendLine(`[info] language server started (${label})`);
     },
     onStartError: (err) => {
+      settingsSync.clientStopped();
       output.appendLine(`[error] failed to start language server: ${(err as Error).message}`);
       void vscode.window.showErrorMessage(
         `Parser3 APUS: failed to start language server: ${(err as Error).message}`,
@@ -624,7 +633,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
     originalAppendLine(value);
   };
   context.subscriptions.push(output);
-  lifecycle = createClientLifecycle();
+  diagnosticSettingsSync = new DiagnosticSettingsSync<DiagnosticSettingsSnapshot>({
+    read: () => diagnosticSettings(),
+    send: (client, settings) =>
+      client.sendNotification('workspace/didChangeConfiguration', {
+        settings: { diagnostics: settings },
+      }),
+    onError: (error) => {
+      output.appendLine(
+        `[warn] failed to send diagnostic settings: ${(error as Error).message}`,
+      );
+    },
+  });
+  lifecycle = createClientLifecycle(diagnosticSettingsSync);
 
   context.subscriptions.push(
     vscode.commands.registerCommand('parser3-apus.restartServer', async () => {
@@ -673,12 +694,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
         await restartClient();
       }
       if (effects.updateDiagnostics) {
-        const active = lifecycle?.client;
-        if (active) {
-          await active.client.sendNotification('workspace/didChangeConfiguration', {
-            settings: { diagnostics: diagnosticSettings() },
-          });
-        }
+        await diagnosticSettingsSync?.update();
       }
     }),
     vscode.workspace.onDidOpenTextDocument(async (doc) => {

@@ -89,6 +89,31 @@ describe('client lifecycle', () => {
     expect(lifecycle.client).toBe(2);
   });
 
+  it('awaits async onStarted before exposing the active client', async () => {
+    const gate = deferred();
+    const events: string[] = [];
+    const lifecycle = new ClientLifecycle({
+      create: () => 1,
+      start: async (id) => {
+        events.push(`start:${id}`);
+      },
+      stop: async (id) => {
+        events.push(`stop:${id}`);
+      },
+      onStarted: async (id) => {
+        events.push(`onStarted:${id}`);
+        await gate.promise;
+      },
+    });
+    const starting = lifecycle.start();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(events).toEqual(['start:1', 'onStarted:1']);
+    expect(lifecycle.client).toBeUndefined();
+    gate.resolve();
+    await starting;
+    expect(lifecycle.client).toBe(1);
+  });
+
   it('cleans up a failed start and can start again', async () => {
     const events: string[] = [];
     const errors: unknown[] = [];
