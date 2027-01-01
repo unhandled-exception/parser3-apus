@@ -570,7 +570,7 @@ size_t Charset::calc_escaped_length_UTF8(XMLByte* src, size_t src_length){
 		if(i.getCharSize()==1)
 			dest_length+=!need_escape(i.getFirstByte())?1/*as-is*/:3/*%XX*/;
 		else
-			dest_length+=i.getCharSize()>3 ? 12 : 6; // %uXXXX or a surrogate pair
+			dest_length+=i.next()>0xFFFF ? 12 : 6; // %uXXXX or a surrogate pair
 	}
 
 	return dest_length;
@@ -687,7 +687,7 @@ size_t Charset::calc_JSON_escaped_length_UTF8(XMLByte* src, size_t src_length){
 			XMLByte first_byte=i.getFirstByte();
 			dest_length+=need_json_escape(first_byte) ? 2 : (first_byte < 0x20 && first_byte /* 0 replacement char is '?' */) ? 6 : 1;
 		} else
-			dest_length+=i.getCharSize()>3 ? 12 : 6; // \uXXXX or a surrogate pair
+			dest_length+=i.next()>0xFFFF ? 12 : 6; // \uXXXX or a surrogate pair
 	}
 
 	return dest_length;
