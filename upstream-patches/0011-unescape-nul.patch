@@ -1,6 +1,6 @@
-From 3b50ae20836995bcde6c7a735e50295239b37964 Mon Sep 17 00:00:00 2001
+From 1b334eedb126fae49cd5450f0d76f16474daf362 Mon Sep 17 00:00:00 2001
 From: Oleg Volchkov <oleg@volchkov.net>
-Date: Fri, 1 Jan 2027 20:32:04 +0300
+Date: Fri, 1 Jan 2027 20:42:00 +0300
 Subject: [PATCH] string: keep NUL bytes and length in unescape_chars() result
 
 unescape_chars() returns a char* without a length, so callers treat the
@@ -24,15 +24,15 @@ AppendFormEntry no longer truncates the value at the first NUL, and
 uri_to_path() keeps C-string path semantics for canonical_path().
 ---
  src/classes/string.C    | 14 ++++++++------
- src/include/pa_common.h |  7 ++++++-
+ src/include/pa_common.h |  8 +++++++-
  src/include/pa_string.h |  4 +++-
  src/lib/cord/cordxtra.c | 12 +++++++++++-
  src/main/pa_common.C    | 16 ++++++++++++++--
- src/main/pa_http.C      | 11 ++++++++---
+ src/main/pa_http.C      | 10 ++++++----
  src/types/pa_vcookie.C  |  8 ++++++--
- src/types/pa_vform.C    | 29 ++++++++++++++++++-----------
+ src/types/pa_vform.C    | 31 ++++++++++++++++++++-----------
  src/types/pa_vform.h    |  2 +-
- 9 files changed, 75 insertions(+), 28 deletions(-)
+ 9 files changed, 76 insertions(+), 29 deletions(-)
 
 diff --git a/src/classes/string.C b/src/classes/string.C
 index 2edff7a..d8f3b60 100644
@@ -67,10 +67,10 @@ index 2edff7a..d8f3b60 100644
  }
  
 diff --git a/src/include/pa_common.h b/src/include/pa_common.h
-index aaacf32..fe5beb7 100644
+index aaacf32..2255a8f 100644
 --- a/src/include/pa_common.h
 +++ b/src/include/pa_common.h
-@@ -92,7 +92,12 @@ char *rsplit(char *string, const char *delims);
+@@ -92,7 +92,13 @@ char *rsplit(char *string, const char *delims);
  
  // UNESCAPE_PLUS: '+' is a space, as in the form data; UNESCAPE_JS: \uXXXX is decoded as well as %uXXXX
  enum Unescape_options { UNESCAPE_DEFAULT=0, UNESCAPE_PLUS=1, UNESCAPE_JS=2 };
@@ -79,7 +79,8 @@ index aaacf32..fe5beb7 100644
 +/// the result is also zero-terminated at out_length
 +char* unescape_chars(const char* cp, int len, Charset* client_charset, Unescape_options options, size_t* out_length);
 +
-+/// builds a String body from bytes of the given length, keeping embedded and leading NUL bytes in a CORD
++/// builds a String body from bytes of the given length, keeping embedded and leading NUL bytes in a CORD;
++/// data must stay alive as long as the resulting body (function-backed CORD keeps a pointer to it)
 +String::Body pa_body_from_chars(const char* data, size_t length);
  
  char *search_stop(char*& current, char cstop_at);
@@ -172,25 +173,23 @@ index cafd8c2..ceaae82 100644
  
  size_t strpos(const char *str, const char *substr) {
 diff --git a/src/main/pa_http.C b/src/main/pa_http.C
-index 382ffd4..1977778 100644
+index 382ffd4..6ecff09 100644
 --- a/src/main/pa_http.C
 +++ b/src/main/pa_http.C
-@@ -635,10 +635,15 @@ static ArrayString* parse_cookie(Request& r, const String& cookie) {
+@@ -635,10 +635,12 @@ static ArrayString* parse_cookie(Request& r, const String& cookie) {
  	do {
  		if(char *meaning=search_stop(current, ';'))
  			if(char *attribute=search_stop(meaning, '=')) {
 -				const String* sname=new String(unescape_chars(attribute, strlen(attribute), &r.charsets.source(), UNESCAPE_JS), String::L_TAINTED);
+-				const String* smeaning=0;
+-				if(meaning)
+-					smeaning=new String(unescape_chars(meaning, strlen(meaning), &r.charsets.source(), UNESCAPE_JS), String::L_TAINTED);
 +				size_t name_length=0;
 +				const char* unescaped_name=unescape_chars(attribute, strlen(attribute), &r.charsets.source(), UNESCAPE_JS, &name_length);
 +				const String* sname=new String(pa_body_from_chars(unescaped_name, name_length), String::L_TAINTED);
- 				const String* smeaning=0;
--				if(meaning)
--					smeaning=new String(unescape_chars(meaning, strlen(meaning), &r.charsets.source(), UNESCAPE_JS), String::L_TAINTED);
-+				if(meaning) {
-+					size_t meaning_length=0;
-+					const char* unescaped_meaning=unescape_chars(meaning, strlen(meaning), &r.charsets.source(), UNESCAPE_JS, &meaning_length);
-+					smeaning=new String(pa_body_from_chars(unescaped_meaning, meaning_length), String::L_TAINTED);
-+				}
++				size_t meaning_length=0;
++				const char* unescaped_meaning=unescape_chars(meaning, strlen(meaning), &r.charsets.source(), UNESCAPE_JS, &meaning_length);
++				const String* smeaning=new String(pa_body_from_chars(unescaped_meaning, meaning_length), String::L_TAINTED);
  
  				if(first_pair) {
  					// name + value
@@ -216,7 +215,7 @@ index 59e18e2..5ee8e43 100644
  
  				//if(sattribute == "test_js") throw Exception(0, 0, "'%s' '%s'", meaning, smeaning.cstr());
 diff --git a/src/types/pa_vform.C b/src/types/pa_vform.C
-index 82423d5..a82dc95 100644
+index 82423d5..4e869bf 100644
 --- a/src/types/pa_vform.C
 +++ b/src/types/pa_vform.C
 @@ -149,7 +149,7 @@ void VForm::ParseFormInput(const char* data, size_t length, Charset* client_char
@@ -224,30 +223,32 @@ index 82423d5..a82dc95 100644
  					imap.put(String("y"), new VInt(y));
  				} else { // ?qtail
 -					AppendFormEntry("qtail", data+start, length-start, client_charset);
-+					AppendFormEntry("qtail", 5, data+start, length-start, client_charset);
++					AppendFormEntry("qtail", strlen("qtail"), data+start, length-start, client_charset);
  				}
  				// cut tail
  				length=pos;
-@@ -175,9 +175,15 @@ void VForm::ParseFormInput(const char* data, size_t length, Charset* client_char
+@@ -175,9 +175,17 @@ void VForm::ParseFormInput(const char* data, size_t length, Charset* client_char
  				break;
  			}
  
 -		const char* attr=(aftereq>start)?unescape_chars(data+start, aftereq-1-start, &r.charsets.client(), UNESCAPE_PLUS):"nameless";
 -		char *value=unescape_chars(data+aftereq, finish-aftereq, &r.charsets.client(), UNESCAPE_PLUS);
 -		AppendFormEntry(attr, value, strlen(value), client_charset);
-+		size_t attr_length=0;
-+		const char* attr=(aftereq>start)
-+			?unescape_chars(data+start, aftereq-1-start, &r.charsets.client(), UNESCAPE_PLUS, &attr_length)
-+			:"nameless";
-+		if(aftereq<=start)
-+			attr_length=8;
++		const char* attr;
++		size_t attr_length;
++		if(aftereq>start) {
++			attr=unescape_chars(data+start, aftereq-1-start, &r.charsets.client(), UNESCAPE_PLUS, &attr_length);
++		} else {
++			attr="nameless";
++			attr_length=strlen(attr);
++		}
 +		size_t value_length=0;
 +		char *value=unescape_chars(data+aftereq, finish-aftereq, &r.charsets.client(), UNESCAPE_PLUS, &value_length);
 +		AppendFormEntry(attr, attr_length, value, value_length, client_charset);
  	}
  }
  
-@@ -224,7 +230,7 @@ void VForm::ParseMimeInput(
+@@ -224,7 +232,7 @@ void VForm::ParseMimeInput(
  						fName,
  						client_charset);
  				} else {
@@ -256,7 +257,7 @@ index 82423d5..a82dc95 100644
  						valueSize? &dataStart[headerSize+1]: "",
  						valueSize,
  						client_charset);
-@@ -270,14 +276,15 @@ void VForm::AppendFormFileEntry(const char* cname_cstr,
+@@ -270,14 +278,15 @@ void VForm::AppendFormFileEntry(const char* cname_cstr,
  	}
  }
  

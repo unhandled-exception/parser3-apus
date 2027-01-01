@@ -22,8 +22,8 @@
 
 ### Исправлено
 
-- `parser3-apus`: `^string:unescape` и `^string:js-unescape` сохраняют NUL
-  (`%00`) и байты после него с фактической длиной, включая ведущий NUL.
+- `parser3-apus`: `^string:unescape` и `^string:js-unescape` сохраняют NUL
+  (`%00`) и байты после него с фактической длиной, включая ведущий NUL.
 
 ### Изменено
 

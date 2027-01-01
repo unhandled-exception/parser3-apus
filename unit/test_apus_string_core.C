@@ -1744,37 +1744,25 @@ static void test_nul_contract() {
 	String::C escaped_win_json=Charset::escape_JSON(nul_c, win1251);
 	CHECK_EQ(std::string(escaped_win_json.str, escaped_win_json.length), std::string("A"));
 }
+
 static void test_unescape_nul() {
 	Charset& utf8=pa_charsets.get_direct("UTF-8");
-	size_t length=0;
 
-	char* mid=unescape_chars("A%00B", 5, &utf8, UNESCAPE_PLUS, &length);
-	CHECK_EQ(length, 3u);
-	CHECK_EQ(std::string(mid, length), std::string("A\0B", 3));
-
-	char* lead=unescape_chars("%00AB", 5, &utf8, UNESCAPE_PLUS, &length);
-	CHECK_EQ(length, 3u);
-	CHECK_EQ(std::string(lead, length), std::string("\0AB", 3));
-
-	char* only=unescape_chars("%00", 3, &utf8, UNESCAPE_PLUS, &length);
-	CHECK_EQ(length, 1u);
-	CHECK_EQ(std::string(only, length), std::string("\0", 1));
-
-	char* js_mid=unescape_chars("A%00B", 5, &utf8, UNESCAPE_JS, &length);
-	CHECK_EQ(length, 3u);
-	CHECK_EQ(std::string(js_mid, length), std::string("A\0B", 3));
-
-	char* js_backslash=unescape_chars("A\\00B", 5, &utf8, UNESCAPE_JS, &length);
-	CHECK_EQ(length, 3u);
-	CHECK_EQ(std::string(js_backslash, length), std::string("A\0B", 3));
-
-	char* js_lead=unescape_chars("%00AB", 5, &utf8, UNESCAPE_JS, &length);
-	CHECK_EQ(length, 3u);
-	CHECK_EQ(std::string(js_lead, length), std::string("\0AB", 3));
-
-	char* js_only=unescape_chars("%00", 3, &utf8, UNESCAPE_JS, &length);
-	CHECK_EQ(length, 1u);
-	CHECK_EQ(std::string(js_only, length), std::string("\0", 1));
+	auto check_unescape=[&](const char* input, Unescape_options options, const std::string& expected) {
+		size_t length=0;
+		char* result=unescape_chars(input, static_cast<int>(strlen(input)), &utf8, options, &length);
+		CHECK_EQ(length, expected.size());
+		CHECK_EQ(std::string(result, length), expected);
+	};
+	check_unescape("A%00B", UNESCAPE_PLUS, std::string("A\0B", 3));
+	check_unescape("%00AB", UNESCAPE_PLUS, std::string("\0AB", 3));
+	check_unescape("%00", UNESCAPE_PLUS, std::string("\0", 1));
+	check_unescape("A%00B", UNESCAPE_JS, std::string("A\0B", 3));
+	check_unescape("A\\00B", UNESCAPE_JS, std::string("A\0B", 3));
+	check_unescape("%00AB", UNESCAPE_JS, std::string("\0AB", 3));
+	check_unescape("%00", UNESCAPE_JS, std::string("\0", 1));
+	// \u0000 сохраняет существующую семантику замены '?' (#813 вне среза).
+	check_unescape("A\\u0000B", UNESCAPE_JS, std::string("A?B", 3));
 
 	// uri_to_path() keeps C-string path semantics: NUL terminates the path.
 	CHECK_EQ(std::string(uri_to_path("/dir/A%00B")), std::string("/dir/A"));
@@ -1787,12 +1775,12 @@ static void test_unescape_nul() {
 	CHECK_EQ(bytes(leading), std::string("\0AB", 3));
 	CHECK_EQ(pa_body_from_chars("", 0).length(), 0u);
 
-	// untaint as-is не падает на строке с ведущим NUL и сохраняет хвост.
+	// untaint as-is не падает на строке с ведущим NUL и сохраняет хвост.
 	Request_charsets cs(utf8, utf8, utf8);
 	String leading_source(leading, String::L_TAINTED);
 	CHECK_EQ(bytes(leading_source.cstr_to_string_body_untaint(String::L_AS_IS, 0, &cs)), std::string("\0AB", 3));
 
-	// cstr() не кэширует плоскую копию с NUL: длина и CORD-операции остаются верными.
+	// cstr() не кэширует плоскую копию с NUL: длина и CORD-операции остаются верными.
 	String::Body mid_body=pa_body_from_chars("A\0B", 3);
 	CHECK(mid_body.cstr()[0]=='A');
 	CHECK_EQ(mid_body.length(), 3u);

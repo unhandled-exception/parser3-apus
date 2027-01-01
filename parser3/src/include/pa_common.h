@@ -96,7 +96,8 @@ enum Unescape_options { UNESCAPE_DEFAULT=0, UNESCAPE_PLUS=1, UNESCAPE_JS=2 };
 /// the result is also zero-terminated at out_length
 char* unescape_chars(const char* cp, int len, Charset* client_charset, Unescape_options options, size_t* out_length);
 
-/// builds a String body from bytes of the given length, keeping embedded and leading NUL bytes in a CORD
+/// builds a String body from bytes of the given length, keeping embedded and leading NUL bytes in a CORD;
+/// data must stay alive as long as the resulting body (function-backed CORD keeps a pointer to it)
 String::Body pa_body_from_chars(const char* data, size_t length);
 
 char *search_stop(char*& current, char cstop_at);

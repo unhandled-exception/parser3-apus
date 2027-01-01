@@ -27,7 +27,7 @@
 
 ### Исправлено
 
-- `^string:unescape` и `^string:js-unescape` больше не теряют NUL и хвост
+- `^string:unescape` и `^string:js-unescape` больше не теряют NUL и хвост
   строки: `unescape_chars()` получила out-параметр фактической длины, поэтому
   результат сохраняет байты (`A\0B`, ведущий `%00AB`) целиком;
   `String::Body::cstr()` не кэширует плоскую CORD-копию с NUL, а

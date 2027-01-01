@@ -1,12 +1,22 @@
 Content-Type: text/html
-Content-Length: 156
+Content-Length: 323
 
 uri-mid-len: [3]
+uri-mid-match: 1
+uri-mid-wrong: 0
 uri-lead-len: [3]
+uri-lead-match: 1
 uri-only-len: [1]
 uri-tail-len: [3]
+uri-tail-match: 1
 js-mid-len: [3]
+js-mid-match: 1
 js-lead-len: [3]
+js-lead-match: 1
 js-bs-len: [3]
+js-bs-match: 1
 js-only-len: [1]
+js-u-len: [3]
+js-u-match: 1
 unescape-js-len: [3]
+unescape-js-match: 1

@@ -149,7 +149,7 @@ void VForm::ParseFormInput(const char* data, size_t length, Charset* client_char
 					imap.put(String("x"), new VInt(x));
 					imap.put(String("y"), new VInt(y));
 				} else { // ?qtail
-					AppendFormEntry("qtail", 5, data+start, length-start, client_charset);
+					AppendFormEntry("qtail", strlen("qtail"), data+start, length-start, client_charset);
 				}
 				// cut tail
 				length=pos;
@@ -175,12 +175,14 @@ void VForm::ParseFormInput(const char* data, size_t length, Charset* client_char
 				break;
 			}
 
-		size_t attr_length=0;
-		const char* attr=(aftereq>start)
-			?unescape_chars(data+start, aftereq-1-start, &r.charsets.client(), UNESCAPE_PLUS, &attr_length)
-			:"nameless";
-		if(aftereq<=start)
-			attr_length=8;
+		const char* attr;
+		size_t attr_length;
+		if(aftereq>start) {
+			attr=unescape_chars(data+start, aftereq-1-start, &r.charsets.client(), UNESCAPE_PLUS, &attr_length);
+		} else {
+			attr="nameless";
+			attr_length=strlen(attr);
+		}
 		size_t value_length=0;
 		char *value=unescape_chars(data+aftereq, finish-aftereq, &r.charsets.client(), UNESCAPE_PLUS, &value_length);
 		AppendFormEntry(attr, attr_length, value, value_length, client_charset);
