@@ -45,10 +45,6 @@ export class DiagnosticSettingsSync<TSettings> {
     }
   }
 
-  clearActiveClient(): void {
-    this.activeClient = undefined;
-  }
-
   private enqueue(
     client: DiagnosticSettingsClient,
     settings: TSettings,

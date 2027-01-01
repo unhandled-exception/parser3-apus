@@ -174,7 +174,6 @@ function createClientLifecycle(
       output.appendLine(`[info] language server started (${label})`);
     },
     onStartError: (err) => {
-      settingsSync.clearActiveClient();
       output.appendLine(`[error] failed to start language server: ${(err as Error).message}`);
       void vscode.window.showErrorMessage(
         `Parser3 APUS: failed to start language server: ${(err as Error).message}`,

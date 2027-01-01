@@ -197,12 +197,11 @@ describe('diagnostic settings sync', () => {
         events.push(`start:${next}`);
         if (next === 1) throw new Error('boom');
       },
-      stop: async () => {},
+      stop: async (client) => {
+        state.sync.clientStopped(client);
+      },
       onStarted: async (client) => {
         await state.sync.clientStarted(client);
-      },
-      onStartError: () => {
-        state.sync.clearActiveClient();
       },
     });
     const starting = lifecycle.start();
@@ -241,8 +240,8 @@ describe('diagnostic settings sync', () => {
         events.push(`start:${next}`);
         if (next === 2) await gate.promise;
       },
-      stop: async () => {
-        state.sync.clearActiveClient();
+      stop: async (client) => {
+        state.sync.clientStopped(client);
         events.push(`stop:${next}`);
       },
       onStarted: async (client) => {

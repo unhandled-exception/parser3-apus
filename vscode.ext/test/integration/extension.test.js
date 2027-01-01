@@ -30,10 +30,27 @@ async function waitFor(predicate, timeout = 8000) {
 function shellQuote(value) {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
+async function setParser3Config(config, key, value) {
+  if (value === undefined) {
+    if (config.inspect(key)?.globalValue === undefined) return;
+  } else if (config.get(key) === value) {
+    return;
+  }
+  const changed = new Promise((resolve) => {
+    const subscription = vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration(`parser3-apus.${key}`)) {
+        subscription.dispose();
+        resolve();
+      }
+    });
+  });
+  await config.update(key, value, vscode.ConfigurationTarget.Global);
+  await changed;
+}
 
 function writeServerWrapper(dir, bundledServer, options = {}) {
-  const marker = path.join(dir, options.markerName || 'server-started.marker');
-  const wrapper = path.join(dir, options.wrapperName || 'slow-server.sh');
+  const marker = path.join(dir, 'server-started.marker');
+  const wrapper = path.join(dir, 'slow-server.sh');
   const wait = options.gatePath
     ? `while [ ! -f ${shellQuote(options.gatePath)} ]; do sleep 0.05; done`
     : `sleep ${options.sleepSeconds ?? 0.5}`;
@@ -42,7 +59,6 @@ function writeServerWrapper(dir, bundledServer, options = {}) {
     `#!/bin/sh\n: > ${shellQuote(marker)}\n${wait}\nexec node ${shellQuote(bundledServer)} "$@"\n`,
     { mode: 0o755 },
   );
-  fs.chmodSync(wrapper, 0o755);
   return { wrapper, marker };
 }
 
@@ -479,17 +495,17 @@ suite('Parser3 APUS extension integration', function () {
       return vscode.languages.getDiagnostics(opened.doc.uri).map((diagnostic) => diagnostic.code);
     };
     try {
-      await config.update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
-      await config.update('server.path', undefined, vscode.ConfigurationTarget.Global);
-      await config.update('diagnostics.unused-local', 'information', vscode.ConfigurationTarget.Global);
+      await setParser3Config(config, 'server.enabled', undefined);
+      await setParser3Config(config, 'server.path', undefined);
+      await setParser3Config(config, 'diagnostics.unused-local', 'information');
       await vscode.commands.executeCommand('parser3-apus.restartServer');
 
       clearMarker();
       const startOffset = api.getOutputText().length;
-      await config.update('server.path', wrapper, vscode.ConfigurationTarget.Global);
+      await setParser3Config(config, 'server.path', wrapper);
       const slowStart = await waitFor(() => fs.existsSync(marker), 5000);
       assert.ok(slowStart, 'slow server started');
-      await config.update('diagnostics.unused-local', 'off', vscode.ConfigurationTarget.Global);
+      await setParser3Config(config, 'diagnostics.unused-local', 'off');
       releaseServer();
       await waitStartedAfter(startOffset);
       const startCodes = await openWithDiagnostics('diag_start.p');
@@ -498,7 +514,7 @@ suite('Parser3 APUS extension integration', function () {
         `unused-local must be off after slow start: ${startCodes.join(',')}`,
       );
 
-      await config.update('diagnostics.unused-local', 'warning', vscode.ConfigurationTarget.Global);
+      await setParser3Config(config, 'diagnostics.unused-local', 'warning');
       const activeCodes = await openWithDiagnostics('diag_active.p');
       assert.ok(
         activeCodes.includes('unused-local'),
@@ -519,13 +535,13 @@ suite('Parser3 APUS extension integration', function () {
         `unused-local must stay warning after restart: ${snapshotCodes.join(',')}`,
       );
 
-      await config.update('diagnostics.unused-local', 'information', vscode.ConfigurationTarget.Global);
+      await setParser3Config(config, 'diagnostics.unused-local', 'information');
       clearMarker();
       const restartOffset = api.getOutputText().length;
       const restarting = vscode.commands.executeCommand('parser3-apus.restartServer');
       const slowRestart = await waitFor(() => fs.existsSync(marker), 5000);
       assert.ok(slowRestart, 'slow server started during restart');
-      await config.update('diagnostics.unused-local', 'off', vscode.ConfigurationTarget.Global);
+      await setParser3Config(config, 'diagnostics.unused-local', 'off');
       releaseServer();
       await restarting;
       await waitStartedAfter(restartOffset);
@@ -536,10 +552,16 @@ suite('Parser3 APUS extension integration', function () {
       );
     } finally {
       if (!fs.existsSync(gate)) fs.writeFileSync(gate, '');
-      await config.update('diagnostics.unused-local', undefined, vscode.ConfigurationTarget.Global);
-      await config.update('server.path', undefined, vscode.ConfigurationTarget.Global);
-      await config.update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+      await setParser3Config(config, 'diagnostics.unused-local', undefined);
+      await setParser3Config(config, 'server.path', undefined);
+      await setParser3Config(config, 'server.enabled', undefined);
+      const cleanupOffset = api.getOutputText().length;
       await vscode.commands.executeCommand('parser3-apus.restartServer');
+      const restarted = await waitFor(
+        () => api.getOutputText().slice(cleanupOffset).includes('[info] language server started'),
+        8000,
+      );
+      assert.ok(restarted, 'language server restarted after cleanup');
     }
   });
 
