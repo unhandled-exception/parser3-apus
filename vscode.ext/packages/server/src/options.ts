@@ -95,20 +95,22 @@ function optionKeyItems(set: OptionSet): CompletionItem[] {
   return items;
 }
 
-const OPTION_DOC_LINE_RE =
-  /^([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*)\.([A-Za-z0-9_-]+)(.*)$/u;
+export const OPTION_KEY_CHAR_SOURCE = '\\p{L}\\p{N}\\p{M}_-';
+export const OPTION_PARAM_START_SOURCE = '\\p{L}\\p{M}_';
+const OPTION_DOC_LINE_RE = new RegExp(
+  `^([${OPTION_PARAM_START_SOURCE}][${OPTION_KEY_CHAR_SOURCE}]*)\\.([${OPTION_KEY_CHAR_SOURCE}]+)(.*)$`,
+  'u',
+);
 const OPTION_DEFAULT_RU_RE = /по\s+умолчанию\s*[:=]?\s*([^\s;,.)]+)/iu;
 const OPTION_DEFAULT_EN_RE =
   /\bdefaults?\s*(?:={1,2}|:)\s*([^\s;,.)]+)|\bdefaults?\s+to\s+([^\s;,.)]+)/iu;
 const OPTION_DEFAULT_EN_SIMPLE_RE = /(?<!\bby\s)\bdefaults?\s+(?![-—])([A-Za-z0-9_.-]+)/iu;
 const DOC_MARKER_RE = /^##\s?/;
 const DOC_DESCRIPTION_PREFIX_RE = /^[\s—–:|-]+/;
-const VARIABLE_REFERENCE_RE =
-  /^\$([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*)$/u;
 const SIMPLE_VARIABLE_RE =
   /^\$(?:\{([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*)\}|([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*))$/u;
 const CATALOG_OPTION_PARAMETER_RE = /^(?:a(?:sql)?)?options$/i;
-const OPTION_KEY_RE = /^[A-Za-z0-9_-]+$/;
+const OPTION_KEY_RE = new RegExp(`^[${OPTION_KEY_CHAR_SOURCE}]+$`, 'u');
 export const COMMENTED_OPTION_HANDLER_REASON =
   '; код обработки опции в\u00a0методе закомментирован';
 const MAX_ANALYSIS_PASSES = 5;
@@ -326,15 +328,15 @@ function escapeRegExp(value: string): string {
 }
 
 function isWholeVariableReference(text: string, names: Set<string>): string | undefined {
-  const match = VARIABLE_REFERENCE_RE.exec(text.trim());
-  if (!match) return undefined;
-  return names.has(match[1]!) ? match[1]! : undefined;
+  const name = parseSimpleVariableName(text);
+  return name && names.has(name) ? name : undefined;
 }
 
 function containsWholeReference(text: string, names: Set<string>): boolean {
   for (const name of names) {
+    const escaped = escapeRegExp(name);
     const regex = cachedRegExp(
-      `\\$${escapeRegExp(name)}(?![A-Za-z0-9_\\-\\u0080-\\uFFFF]|\\.)`,
+      `(?:\\$${escaped}(?![A-Za-z0-9_\\-\\u0080-\\uFFFF]|\\.)|\\$\\{${escaped}\\}(?![A-Za-z0-9_\\-\\u0080-\\uFFFF]|\\.))`,
       'u',
     );
     if (regex?.test(text)) return true;
@@ -342,15 +344,28 @@ function containsWholeReference(text: string, names: Set<string>): boolean {
   return false;
 }
 
+const UNICODE_OPTION_KEY_CHAR_RE = new RegExp(
+  `^[${OPTION_KEY_CHAR_SOURCE}]$`,
+  'u',
+);
+
 function isOptionKeyCharCode(code: number): boolean {
-  return (
-    (code >= 48 && code <= 57) ||
-    (code >= 65 && code <= 90) ||
-    (code >= 97 && code <= 122) ||
-    code === 45 ||
-    code === 95 ||
-    code >= 0x80
-  );
+  if (code < 0x80) {
+    return (
+      (code >= 48 && code <= 57) ||
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      code === 45 ||
+      code === 95
+    );
+  }
+  return UNICODE_OPTION_KEY_CHAR_RE.test(String.fromCodePoint(code));
+}
+
+function optionKeyCharWidth(text: string, index: number): number {
+  const code = text.codePointAt(index);
+  if (code === undefined || !isOptionKeyCharCode(code)) return 0;
+  return code > 0xffff ? 2 : 1;
 }
 
 export interface LiteralHashKey {
@@ -443,7 +458,11 @@ function scanTopLevelHashKeys(
     }
     if (depth === 0 && ch === '$' && text[i + 1] === '.') {
       let end = i + 2;
-      while (end < text.length && isOptionKeyCharCode(text.charCodeAt(end))) end++;
+      while (end < text.length) {
+        const width = optionKeyCharWidth(text, end);
+        if (width === 0) break;
+        end += width;
+      }
       if (end > i + 2) {
         keys.push({
           key: text.slice(i + 2, end),
@@ -697,7 +716,11 @@ function optionKeysInComment(content: string, names: string[]): Set<string> {
   };
   const readKey = (from: number): { key: string; end: number } | undefined => {
     let index = from;
-    while (index < content.length && isOptionKeyCharCode(content.charCodeAt(index))) index++;
+    while (index < content.length) {
+      const width = optionKeyCharWidth(content, index);
+      if (width === 0) break;
+      index += width;
+    }
     if (index === from) return undefined;
     return { key: content.slice(from, index), end: index };
   };
@@ -886,22 +909,24 @@ function analyzeMethodBody(
         names.has(targetName) && write.propertyChain.length === 0;
       const rhsInfo = writeRhsInfo(file, write);
       const rhs = rhsInfo.text;
+      const rhsRange = { start: rhsInfo.start, end: rhsInfo.start + rhs.length };
+      const rhsClean = textWithoutComments(file, rhsRange);
       if (write.propertyChain.length > 0) {
         if (names.has(targetName)) {
           const key = write.propertyChain[0]!;
           if (write.kind === 'write') addLiteralKey(key);
           else addConsumedKey(key);
-        } else if (containsWholeReference(rhs, names)) {
+        } else if (containsWholeReference(rhsClean, names)) {
           markOpen();
         }
         continue;
       }
       if (targetName === 'self' || targetName === 'this') {
-        if (containsWholeReference(rhs, names)) markOpen();
+        if (containsWholeReference(rhsClean, names)) markOpen();
         continue;
       }
       const rhsCall = outerCallInRange(calls, write.nameRange.end, write.range.end);
-      const rhsTrim = rhs.trim();
+      const rhsTrim = rhsClean.trim();
       const directRef = isWholeVariableReference(rhsTrim, names);
       if (directRef) {
         if (targetName !== paramName && !state.aliases.has(targetName)) {
@@ -911,11 +936,12 @@ function analyzeMethodBody(
         continue;
       }
       if (rhsCall && isHashOperation(rhsCall, ['create'])) {
-        const argTexts = callParameterRanges(rhsCall).map((range) =>
-          file.text.slice(range.start, range.end).trim(),
+        const argRanges = callParameterRanges(rhsCall);
+        const argCleanTexts = argRanges.map((range) =>
+          textWithoutComments(file, range).trim(),
         );
-        const copyRef = argTexts.length === 1
-          ? isWholeVariableReference(argTexts[0]!, names)
+        const copyRef = argCleanTexts.length === 1
+          ? isWholeVariableReference(argCleanTexts[0]!, names)
           : undefined;
         if (copyRef) {
           if (targetName !== paramName && !state.aliases.has(targetName)) {
@@ -924,7 +950,7 @@ function analyzeMethodBody(
           }
           continue;
         }
-        const hasParamFields = argTexts.some((text) =>
+        const hasParamFields = argCleanTexts.some((text) =>
           isDirectParamFieldsArgument(text, paramName),
         );
         if (hasParamFields) pendingParamFieldsOpen = true;
@@ -934,20 +960,20 @@ function analyzeMethodBody(
         continue;
       }
       if (rhsCall && isHashOperation(rhsCall, ['union', 'add'])) {
-        const argInfos = callParameterRanges(rhsCall).map((range) =>
-          trimmedArgInfo(file, range),
-        );
+        const argRanges = callParameterRanges(rhsCall);
+        const argInfos = argRanges.map((range) => trimmedArgInfo(file, range));
         const argTexts = argInfos.map((info) => info.text);
         let hasTracked = false;
         let hasUnknown = false;
         const literalKeys: string[] = [];
         for (let argIndex = 0; argIndex < argTexts.length; argIndex++) {
           const text = argTexts[argIndex]!;
-          if (isDirectParamFieldsArgument(text, paramName)) {
+          const cleanText = textWithoutComments(file, argRanges[argIndex]!).trim();
+          if (isDirectParamFieldsArgument(cleanText, paramName)) {
             pendingParamFieldsOpen = true;
             continue;
           }
-          if (isWholeVariableReference(text, names)) {
+          if (isWholeVariableReference(cleanText, names)) {
             hasTracked = true;
             continue;
           }
@@ -957,7 +983,7 @@ function analyzeMethodBody(
             literalKeys.push(...keys);
             continue;
           }
-          if (containsWholeReference(text, names)) {
+          if (containsWholeReference(cleanText, names)) {
             hasUnknown = true;
             continue;
           }
@@ -1011,7 +1037,7 @@ function analyzeMethodBody(
           trackedReceiver?.length === 1 ||
           namesParameters.some((parameter) =>
             isWholeVariableReference(
-              file.text.slice(parameter.range.start, parameter.range.end),
+              textWithoutComments(file, parameter.range),
               names,
             ),
           );
@@ -1043,12 +1069,12 @@ function analyzeMethodBody(
         continue;
       }
       if (isHashOperation(call, ['create', 'union', 'add'])) {
-        const argTexts = callParameterRanges(call).map((range) =>
-          file.text.slice(range.start, range.end).trim(),
+        const argCleanTexts = callParameterRanges(call).map((range) =>
+          textWithoutComments(file, range).trim(),
         );
-        if (argTexts.some((text) => isDirectParamFieldsArgument(text, paramName))) {
+        if (argCleanTexts.some((text) => isDirectParamFieldsArgument(text, paramName))) {
           pendingParamFieldsOpen = true;
-          for (const text of argTexts) {
+          for (const text of argCleanTexts) {
             if (!isDirectParamFieldsArgument(text, paramName) && containsWholeReference(text, names)) {
               markOpen();
             }
@@ -1059,7 +1085,7 @@ function analyzeMethodBody(
       const argumentRanges = callParameterRanges(call);
       for (let index = 0; index < argumentRanges.length; index++) {
         const range = argumentRanges[index]!;
-        const text = file.text.slice(range.start, range.end).trim();
+        const text = textWithoutComments(file, range).trim();
         if (isWholeVariableReference(text, names)) {
           transferOptionArgument(
             project,
@@ -1307,16 +1333,46 @@ function hasDynamicLocalKeyAccess(
   variable: { rawName: string; range: Range; propertyChain: string[] },
 ): boolean {
   if (variable.propertyChain.some((key) => key.startsWith('$'))) return true;
-  const prefix = `$${variable.rawName}`;
   const slice = file.text.slice(variable.range.start, variable.range.end);
-  if (!slice.startsWith(prefix)) return false;
-  const rest = slice.slice(prefix.length);
+  const simplePrefix = `$${variable.rawName}`;
+  const bracedPrefix = `\${${variable.rawName}`;
+  let rest: string;
+  if (slice.startsWith(simplePrefix)) rest = slice.slice(simplePrefix.length);
+  else if (slice.startsWith(bracedPrefix)) rest = slice.slice(bracedPrefix.length);
+  else return false;
   return rest.startsWith('.$') || rest.startsWith('.(') || rest.startsWith('.[');
 }
 
 function variableReferenceName(text: string): string | undefined {
-  const match = VARIABLE_REFERENCE_RE.exec(text.trim());
-  return match?.[1];
+  return parseSimpleVariableName(text);
+}
+
+function textWithoutComments(file: IndexedFile, range: Range): string {
+  const comments = commentRangesIn(file, range);
+  if (comments.length === 0) return file.text.slice(range.start, range.end);
+  let result = '';
+  let cursor = range.start;
+  for (const comment of comments) {
+    result += file.text.slice(cursor, comment.start);
+    result += ' ';
+    cursor = comment.end;
+  }
+  result += file.text.slice(cursor, range.end);
+  return result;
+}
+
+function variableReferenceNameInRange(
+  file: IndexedFile,
+  range: Range,
+): string | undefined {
+  return variableReferenceName(textWithoutComments(file, range));
+}
+
+export function simpleVariableNameInRange(
+  file: IndexedFile,
+  range: Range,
+): string | undefined {
+  return parseSimpleVariableName(textWithoutComments(file, range));
 }
 
 export function parameterSimpleVariableName(
@@ -1324,9 +1380,7 @@ export function parameterSimpleVariableName(
   parameter: CallParameter,
 ): string | undefined {
   if (parameter.syntax === 'curly') return undefined;
-  return parseSimpleVariableName(
-    file.text.slice(parameter.range.start, parameter.range.end).trim(),
-  );
+  return simpleVariableNameInRange(file, parameter.range);
 }
 
 interface LocalHashPolicy {
@@ -1510,7 +1564,7 @@ function computeLocalHashKeys(
       const beforeOpen = state.open;
       const beforeTouched = state.touched;
       const rhsInfo = writeRhsInfo(file, write);
-      const rhs = rhsInfo.text.trim();
+      const rhsRange = { start: rhsInfo.start, end: rhsInfo.start + rhsInfo.text.length };
       const copyFrom = (sourceName: string): boolean => {
         const sourceLocal = localNames.has(sourceName) ? states.get(sourceName) : undefined;
         if (sourceLocal) {
@@ -1531,7 +1585,7 @@ function computeLocalHashKeys(
         state.touched = true;
         return true;
       };
-      const directVar = variableReferenceName(rhs);
+      const directVar = variableReferenceNameInRange(file, rhsRange);
       if (directVar) {
         if (!copyFrom(directVar)) {
           if (localNames.has(directVar)) changed = true;
@@ -1543,14 +1597,17 @@ function computeLocalHashKeys(
       } else {
         const rhsCall = outerCallInRange(calls, write.nameRange.end, write.range.end);
         if (rhsCall && isHashOperation(rhsCall, ['create'])) {
-          const argInfos = callParameterRanges(rhsCall).map((range) =>
-            trimmedArgInfo(file, range),
-          );
+          const argRanges = callParameterRanges(rhsCall);
+          const argInfos = argRanges.map((range) => trimmedArgInfo(file, range));
           const argTexts = argInfos.map((info) => info.text);
+          const firstSource =
+            argRanges.length === 1
+              ? variableReferenceNameInRange(file, argRanges[0]!)
+              : undefined;
           if (argTexts.length === 0 || (argTexts.length === 1 && argTexts[0] === '')) {
             state.touched = true;
-          } else if (argTexts.length === 1 && variableReferenceName(argTexts[0]!)) {
-            if (!copyFrom(variableReferenceName(argTexts[0]!)!)) {
+          } else if (argTexts.length === 1 && firstSource) {
+            if (!copyFrom(firstSource)) {
               state.open = true;
               state.touched = true;
             }
@@ -1564,12 +1621,12 @@ function computeLocalHashKeys(
             state.touched = true;
           }
         } else if (rhsCall && isHashOperation(rhsCall, ['union', 'add'])) {
-          const argInfos = callParameterRanges(rhsCall).map((range) =>
-            trimmedArgInfo(file, range),
-          );
+          const argRanges = callParameterRanges(rhsCall);
+          const argInfos = argRanges.map((range) => trimmedArgInfo(file, range));
           state.touched = true;
-          for (const info of argInfos) {
-            const sourceName = variableReferenceName(info.text);
+          for (let argIndex = 0; argIndex < argInfos.length; argIndex++) {
+            const info = argInfos[argIndex]!;
+            const sourceName = variableReferenceNameInRange(file, argRanges[argIndex]!);
             if (sourceName) {
               if (!copyFrom(sourceName)) state.open = true;
             } else if (startsWithHashLiteral(file, info.text, info.start)) {

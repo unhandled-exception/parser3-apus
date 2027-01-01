@@ -36,9 +36,11 @@ import {
   isRenderHashArgument,
   literalHashOptionKeys,
   localHashStateOffset,
+  OPTION_KEY_CHAR_SOURCE,
+  OPTION_PARAM_START_SOURCE,
   parameterSimpleVariableName,
   parameterOptionEntries,
-  parseSimpleVariableName,
+  simpleVariableNameInRange,
   COMMENTED_OPTION_HANDLER_REASON,
   resolveCallOptionModel,
   resolveLocalVariableHashKeys,
@@ -1388,6 +1390,11 @@ export function damerauLevenshtein(a: string, b: string): number {
   return dp[a.length][b.length];
 }
 
+const DOCUMENTED_OPTION_REFERENCE_RE = new RegExp(
+  `##\\s*([${OPTION_PARAM_START_SOURCE}][${OPTION_KEY_CHAR_SOURCE}]*)\\.([${OPTION_KEY_CHAR_SOURCE}]+)`,
+  'gu',
+);
+
 function documentedOptionsForMethod(parsed: ParseResult, text: string, method: MethodDeclaration): Map<string, Set<string>> {
   const result = new Map<string, Set<string>>();
   const headerEnd = text.indexOf('\n', method.range.start);
@@ -1398,9 +1405,9 @@ function documentedOptionsForMethod(parsed: ParseResult, text: string, method: M
     if (token.kind !== 'comment') break;
     const textValue = token.text.trimStart();
     if (!textValue.startsWith('##')) continue;
-    const regex = /##\s*([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_-]*)/g;
+    DOCUMENTED_OPTION_REFERENCE_RE.lastIndex = 0;
     let match: RegExpExecArray | null;
-    while ((match = regex.exec(token.text))) {
+    while ((match = DOCUMENTED_OPTION_REFERENCE_RE.exec(token.text))) {
       const param = match[1];
       const key = match[2];
       if (!param || !key) continue;
@@ -1845,7 +1852,6 @@ function optionKeyDiagnostics(
     for (let argIndex = 0; argIndex < argumentRanges.length; argIndex++) {
       if (isRenderHashArgument(call, argIndex)) continue;
       const range = argumentRanges[argIndex]!;
-      const argumentText = text.slice(range.start, range.end).trim();
       const parameter = call.parameters[argIndex];
       const literalKeys = parameter
         ? optionEntriesFor(parameter).map((entry) => ({
@@ -1855,7 +1861,7 @@ function optionKeyDiagnostics(
         : literalHashOptionKeys(file, range);
       let variableName: string | undefined;
       if (literalKeys.length === 0) {
-        variableName = parseSimpleVariableName(argumentText);
+        variableName = simpleVariableNameInRange(file, range);
         if (!variableName) continue;
       }
       const model = callOptionModel(call, argIndex);
