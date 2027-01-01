@@ -8,7 +8,7 @@ description: >
   Parser3 — в скилле parser3-apus.
 metadata:
   version: "0.9.0-dev"
-  updated: "2026-12-31"
+  updated: "2027-01-01"
 ---
 
 # PF2: правила для агента
@@ -27,8 +27,10 @@ taint, locals, `$caller`, `^process`, `^try`/`^throw`, reflection и т.д.)
 
 ## Соглашения PF2
 
-- `@OPTIONS locals` во всех классах библиотеки; поля объекта — через
-  `$self.field[...]`, локальные переменные — `$l...`; аргументы — `a...`.
+- `@OPTIONS locals` в новом коде добавляют в каждый класс с локальными
+  переменными (включая счётчики `^for`); опция не наследуется, в наследнике
+  её указывают заново. Поля объекта — через `$self.field[...]`, локальные
+  переменные — `$l...`; аргументы — `a...`.
 - Классы — camelCase с префиксом `pf`; файлы — snake_case; константы —
   `UPPER_CASE`; приватные поля/методы/константы — `_name`; служебные для
   метапрограммирования — `__name__`.
@@ -204,8 +206,10 @@ locals
 - `^self.ifdef[$value]{fallback}` — значение, если оно `def`, иначе ленивый
   fallback (код вычисляется только при необходимости);
 - `^self.ifcontains[$hash;$key]{fallback}` — поле хеша или ленивый fallback;
-- `^self.assert($condition)[комментарий]` — проверка с исключением
-  `assert.fail`; также `^pfAssert:isTrue[...]`, `^pfAssert:isFalse[...]`,
+- `^self.assert($condition)[комментарий]` — проверка с исключением
+  `assert.fail`; комментарий можно передать ленивым блоком
+  `^self.assert($condition){комментарий}`.
+  Также `^pfAssert:isTrue[...]`, `^pfAssert:isFalse[...]`,
   `^pfAssert:fail[...]`;
 - `^self.unsafe{code}{catchCode}` — выполнить код, перехватив исключения;
   `^self.alias[name;methodJunction]` и
@@ -220,15 +224,19 @@ locals
   `^pfMixin:mixin[$self;...]` (в `@create`): методы копируются, если в объекте
   их ещё нет; `pfHashMixin` добавляет `contains`/`foreach` для полей объекта.
 - `pfChainMixin` / `pfModelChainMixin` дают ленивые цепочки модулей:
-  `^self.assignModule[name;path/to/package.p@ClassName::constructor;args]`.
+  `^self.assignModule[name;classDef;args]`, где `classDef` — это
+  `path/to/package.p@ClassName::constructor`, имя файла или голое имя класса.
   Свойство `$self.name` генерируется как `@GET_<name>[]` через
   `^process[$this]{@GET_${aName}[] ...}`; `^use[$package]`,
   `^reflection:create[className;constructor;args]` и создание объекта
   происходят только при первом обращении к свойству. Повторная привязка имени
   или отсутствующий модуль бросают `model.chain.module.*`.
-- Ссылка на класс разбирается `pfString:parseClassDef[$classDef]` в формат
-  `path/to/package.p@ClassName::constructor`; по умолчанию класс берётся из
-  имени файла, конструктор — `create`.
+- Строка `classDef` разбирается `pfString:parseClassDef[$classDef]` в хеш
+  с полями `className`, `constructor`, `package` и `classDef` после `trim[]`.
+  По умолчанию класс берётся из имени файла, конструктор — `create`.
+  Для голого имени класса `package` пуст и `^use[$package]` не вызывается,
+  поэтому класс должен быть уже загружен через `@USE` или находиться в реестре;
+  путь к пакету нужен, когда класс лежит в отдельном файле.
 - `^reflection:create` используется для создания объектов по строковому имени
   класса/конструктора; сгенерированные `@GET_*` живут рядом с объектом.
 - Модели (`pfModelModule`, `pfModelTable`) наследуют цепочку через
@@ -253,7 +261,8 @@ pfModelTable
 locals
 
 @create[aOptions]
-  ^BASE:create[^hash::create[$aOptions]
+  ^BASE:create[
+    ^hash::create[$aOptions]
     $.tableName[clients]
   ]
 
@@ -461,6 +470,8 @@ locals
 @create[aOptions]
   ^BASE:create[$aOptions]
 
+  ^self.assignModule[ordersModel;models/orders.p@OrdersModel;$.sql[$aOptions.sql]]
+
   ^router.where[$.orderID[\d+]]
   ^router.assign[orders/:orderID;call->/orders/show][$.as[order]]
 
@@ -479,6 +490,10 @@ locals
   ^redirectTo[order;$.orderID[$aRequest.form.orderID]]
 ```
 
+В примере `models/orders.p@OrdersModel` — синтетическая заглушка приложения;
+`aOptions.sql` передают в `aOptions` конструктора контроллера из конфигурации
+приложения, PF2 сам его не подставляет.
+
 ## Шаблоны `.pt`
 
 Шаблоны PF2 — не отдельный язык, а Parser-классы, которые компилируются через
@@ -490,6 +505,11 @@ locals
   через `#@base path.pt`, а общие куски — через `#@import path.pt`; функции
   наследуются от layout. `@__main__` обычно объявляет сам layout, а
   `@__init__` — инициализатор шаблона;
+- поиск шаблонов (`pfTemplateStorage.find`): имя с ведущим `/` ищется
+  только по `searchPath`; с `./` — только от базового каталога шаблона;
+  иначе сначала от базового каталога, затем по `searchPath`. Для соседних
+  шаблонов используй `./` в обеих директивах `#@base` и `#@import` (поиск
+  у них общий);
 - `^include[...]`/`^import[...]` вызывают другие шаблоны из кода, но
   используются редко;
 - рендер из действия контроллера: `^render[path.pt;$.var[$value]]` (метод
