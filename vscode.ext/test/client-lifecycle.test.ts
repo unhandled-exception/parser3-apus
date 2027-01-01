@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ClientLifecycle } from '../packages/extension/src/clientLifecycle';
-
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
+import { deferred } from './deferred';
 
 describe('client lifecycle', () => {
   it('coalesces concurrent starts into one client', async () => {

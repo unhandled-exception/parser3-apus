@@ -4,14 +4,7 @@ import {
   DiagnosticSettingsClient,
   DiagnosticSettingsSync,
 } from '../packages/extension/src/diagnosticSettingsSync';
-
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
+import { deferred } from './deferred';
 
 interface RecordedClient extends DiagnosticSettingsClient {
   sent: Array<{ method: string; settings: unknown }>;
@@ -38,10 +31,6 @@ function createSync(initial: string) {
   const errors: unknown[] = [];
   const sync = new DiagnosticSettingsSync<string>({
     read: () => current,
-    send: (client, settings) =>
-      client.sendNotification('workspace/didChangeConfiguration', {
-        settings: { diagnostics: settings },
-      }),
     onError: (error) => errors.push(error),
   });
   return {
@@ -213,7 +202,7 @@ describe('diagnostic settings sync', () => {
         await state.sync.clientStarted(client);
       },
       onStartError: () => {
-        state.sync.clientStopped();
+        state.sync.clearActiveClient();
       },
     });
     const starting = lifecycle.start();
@@ -253,7 +242,7 @@ describe('diagnostic settings sync', () => {
         if (next === 2) await gate.promise;
       },
       stop: async () => {
-        state.sync.clientStopped();
+        state.sync.clearActiveClient();
         events.push(`stop:${next}`);
       },
       onStarted: async (client) => {

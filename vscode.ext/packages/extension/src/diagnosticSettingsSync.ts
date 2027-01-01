@@ -7,14 +7,13 @@ export interface DiagnosticSettingsClient {
 
 export interface DiagnosticSettingsSyncOptions<TSettings> {
   read(): TSettings;
-  send(client: DiagnosticSettingsClient, settings: TSettings): Promise<void>;
   onError?(error: unknown): void;
 }
 
 /**
- * Хранит снимок настроек диагностик и отправляет его активному клиенту.
- * Изменения во время старта/рестарта копятся в одном отложенном снимке и
- * отправляются только после успешного запуска клиента.
+ * Хранит снимок настроек диагностик и отправляет его активному клиенту.
+ * Изменения во время старта/рестарта копятся в одном отложенном снимке
+ * и отправляются только после успешного запуска клиента.
  */
 export class DiagnosticSettingsSync<TSettings> {
   private activeClient: DiagnosticSettingsClient | undefined;
@@ -40,10 +39,14 @@ export class DiagnosticSettingsSync<TSettings> {
     await this.enqueue(client, settings);
   }
 
-  clientStopped(client?: DiagnosticSettingsClient): void {
-    if (!client || this.activeClient === client) {
+  clientStopped(client: DiagnosticSettingsClient): void {
+    if (this.activeClient === client) {
       this.activeClient = undefined;
     }
+  }
+
+  clearActiveClient(): void {
+    this.activeClient = undefined;
   }
 
   private enqueue(
@@ -52,12 +55,14 @@ export class DiagnosticSettingsSync<TSettings> {
   ): Promise<void> {
     this.queue = this.queue.then(async () => {
       try {
-        await this.options.send(client, settings);
+        await client.sendNotification('workspace/didChangeConfiguration', {
+          settings: { diagnostics: settings },
+        });
       } catch (error) {
         try {
           this.options.onError?.(error);
         } catch {
-          // Ошибка логирования не должна ронять расширение и очередь.
+          // Ошибка логирования не должна ронять расширение и очередь.
         }
       }
     });

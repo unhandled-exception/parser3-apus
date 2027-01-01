@@ -174,7 +174,7 @@ function createClientLifecycle(
       output.appendLine(`[info] language server started (${label})`);
     },
     onStartError: (err) => {
-      settingsSync.clientStopped();
+      settingsSync.clearActiveClient();
       output.appendLine(`[error] failed to start language server: ${(err as Error).message}`);
       void vscode.window.showErrorMessage(
         `Parser3 APUS: failed to start language server: ${(err as Error).message}`,
@@ -635,10 +635,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
   context.subscriptions.push(output);
   diagnosticSettingsSync = new DiagnosticSettingsSync<DiagnosticSettingsSnapshot>({
     read: () => diagnosticSettings(),
-    send: (client, settings) =>
-      client.sendNotification('workspace/didChangeConfiguration', {
-        settings: { diagnostics: settings },
-      }),
     onError: (error) => {
       output.appendLine(
         `[warn] failed to send diagnostic settings: ${(error as Error).message}`,
