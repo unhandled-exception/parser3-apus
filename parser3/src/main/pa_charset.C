@@ -526,10 +526,12 @@ static unsigned int readUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd, 
 
 // skip UTF8 char and return length of this char (in bytes)
 static unsigned int skipUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd){
-	if(!srcPtr || !*srcPtr || srcPtr>=srcEnd)
+	if(!srcPtr || srcPtr>=srcEnd)
 		return 0;
 
 	unsigned int trailingBytes=gUTFBytes[*srcPtr]+1;
+	if(trailingBytes > (size_t)(srcEnd-srcPtr))
+		return 0;
 	srcPtr+=trailingBytes;
 
 	return trailingBytes;

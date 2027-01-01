@@ -119,7 +119,7 @@ $str[о сколько нам открытий чудных...10.11.2005]
 <hr />
 ^rem{ *** not valid utf-8: bytes 80-BF without the leading byte are characters of their own, as length counts them *** }
 ^strays[^#80^#81a^#82й^#83^#84€^#85]
-^rem{ *** the last character is cut off by the end of the string: length counts it as a whole *** }
+^rem{ *** a truncated sequence at the end is not a character: length, mid and right use the prefix before it *** }
 ^strays[a€^#E2^#80]
 ^strays[й^#F0^#9F]
 ^rem{ *** a leading byte takes the following bytes, even not continuation ones, as length counts them *** }

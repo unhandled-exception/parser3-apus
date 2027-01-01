@@ -197,6 +197,8 @@ static void test_string_core() {
 	CHECK_EQ(bytes(String("ПРИВЕТ Мир").change_case(utf8, String::CC_LOWER)), std::string("привет мир"));
 	CHECK_EQ(bytes(String("Привет").mid(utf8, 1, 4)), std::string("рив"));
 	CHECK_EQ(bytes(String("Привет").mid(utf8, 1, 5)), std::string("риве"));
+	CHECK_EQ(bytes(String("Привет").right(utf8, 2)), std::string("ет"));
+	CHECK_EQ(bytes(String("Привет").right(utf8, 0)), std::string(""));
 
 	String::Body body("0123456789");
 	CHECK_EQ(body.length(), 10u);
@@ -578,17 +580,17 @@ static void test_utf8_matrix_and_caches() {
 	};
 	for(size_t i=0; i<sizeof(samples)/sizeof(samples[0]); i++) {
 		std::string input(samples[i].text);
-		// Обрезанные в конце образцы затронуты дефектом границ skipUTF8Char #815;
-		// байтовые операции и change_case для них всё равно проверяются.
+		// Обрезанный в конце хвост не считается символом; байтовые операции
+		// и change_case для таких образцов всё равно проверяются.
 		const bool truncated_at_end=samples[i].truncated_at_end;
 		for(int form=0; form<2; form++) {
 			String value=form ? make_rope_string(input, String::L_CLEAN) : make_cord_string(input, String::L_CLEAN);
-			size_t len1;
+			size_t len1=value.length(utf8);
 			if(truncated_at_end) {
-				len1=input.size();
-				CHECK_EQ(value.length(), len1);
+				CHECK_EQ(value.length(), input.size());
+				CHECK_EQ(len1, 0u);
+				CHECK_EQ(bytes(value.mid(utf8, 0, 1)), std::string());
 			} else {
-				len1=value.length(utf8);
 				size_t len2=value.length(utf8);
 				CHECK_EQ(len1, len2);
 				CHECK_EQ(bytes(value.mid(utf8, 0, len1)), input);
@@ -626,6 +628,77 @@ static void test_utf8_matrix_and_caches() {
 	body.clear();
 	CHECK_EQ(body.length(), 0u);
 
+}
+
+static void test_utf8_truncated_bounds() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	struct Truncated_sample {
+		std::string input;
+		size_t chars;
+		std::string prefix;
+	};
+	static const Truncated_sample samples[]={
+		{ std::string("\xD0", 1), 0, "" },
+		{ std::string("\xE2\x80", 2), 0, "" },
+		{ std::string("\xF0\x9F\x98", 3), 0, "" },
+		{ std::string("A") + "\xD0", 1, "A" },
+		{ std::string("A") + "\xE2\x80", 1, "A" },
+		{ std::string("A") + "\xF0\x9F\x98", 1, "A" },
+		{ std::string("A") + "\xD0" + "B", 2, std::string("A") + "\xD0" + "B" }
+	};
+	for(size_t i=0; i<sizeof(samples)/sizeof(samples[0]); i++) {
+		const Truncated_sample& sample=samples[i];
+		const XMLByte* src=(const XMLByte*)sample.input.data();
+		const XMLByte* end=src+sample.input.size();
+		CHECK_EQ(lengthUTF8(src, end), sample.chars);
+		CHECK_EQ(getUTF8BytePos(src, end, sample.chars), sample.prefix.size());
+		CHECK_EQ(getUTF8BytePos(src, end, sample.chars+10), sample.prefix.size());
+		if(sample.prefix.size()!=sample.input.size()) {
+			try {
+				getUTF8CharPos(src, end, sample.prefix.size());
+				CHECK(false);
+			} catch(const Exception& e) {
+				CHECK_STREQ(e.comment(), "Error conversion byte pos to char pos");
+			}
+		}
+		for(int form=0; form<2; form++) {
+			String value=form ? make_rope_string(sample.input, String::L_CLEAN) : make_cord_string(sample.input, String::L_CLEAN);
+			CHECK_EQ(value.length(utf8), sample.chars);
+			CHECK_EQ(bytes(value.mid(utf8, 0, sample.chars)), sample.prefix);
+			CHECK_EQ(bytes(value.mid(utf8, 0, sample.chars+10)), sample.prefix);
+			CHECK_EQ(bytes(value.right(utf8, sample.chars)), sample.prefix);
+			CHECK_EQ(bytes(value.right(utf8, sample.chars+10)), sample.prefix);
+		}
+	}
+	String with_prefix=make_cord_string(std::string("AB") + "\xD0", String::L_CLEAN);
+	CHECK_EQ(bytes(with_prefix.mid(utf8, 1, 2)), std::string("B"));
+	CHECK_EQ(bytes(with_prefix.mid(utf8, 1, 5)), std::string("B"));
+	CHECK_EQ(bytes(with_prefix.right(utf8, 0)), std::string(""));
+	CHECK_EQ(bytes(with_prefix.right(utf8, 1)), std::string("B"));
+	CHECK_EQ(bytes(with_prefix.right(utf8, 5)), std::string("AB"));
+	CHECK_EQ(with_prefix.pos(utf8, String("A"), 0), 0u);
+	CHECK_EQ(with_prefix.pos(utf8, String("B"), 0), 1u);
+	CHECK_EQ(with_prefix.pos(utf8, String("A"), 10), STRING_NOT_FOUND);
+	CHECK_EQ(with_prefix.pos(utf8, String("B"), 10), STRING_NOT_FOUND);
+	CHECK_EQ(with_prefix.rpos(utf8, String("B"), 10), 1u);
+	CHECK_EQ(with_prefix.rpos(utf8, String("A"), 10), 0u);
+	CHECK_EQ(with_prefix.pos(utf8, String("\xD0"), 0), STRING_NOT_FOUND);
+	CHECK_EQ(with_prefix.pos(utf8, String("\xD0"), 10), STRING_NOT_FOUND);
+	CHECK_EQ(with_prefix.rpos(utf8, String("\xD0"), 10), STRING_NOT_FOUND);
+	String truncated_only=make_cord_string(std::string("\xD0"), String::L_CLEAN);
+	CHECK_EQ(truncated_only.pos(utf8, String("\xD0"), 0), STRING_NOT_FOUND);
+	std::string long_input(50, 'a');
+	long_input+="\xE2\x80";
+	for(int form=0; form<2; form++) {
+		String value=form ? make_rope_string(long_input, String::L_CLEAN) : make_cord_string(long_input, String::L_CLEAN);
+		std::string prefix(50, 'a');
+		CHECK_EQ(value.length(utf8), 50u);
+		CHECK_EQ(bytes(value.right(utf8, 0)), std::string(""));
+		CHECK_EQ(bytes(value.right(utf8, 1)), std::string("a"));
+		CHECK_EQ(bytes(value.right(utf8, 50)), prefix);
+		CHECK_EQ(bytes(value.right(utf8, 100)), prefix);
+		CHECK_EQ(bytes(value.mid(utf8, 49, 51)), std::string("a"));
+	}
 }
 
 static void test_more_languages_and_whitespace() {
@@ -1803,6 +1876,16 @@ static void test_nul_contract() {
 	}
 	CHECK_EQ(untainted(std::string("a  \0  b", 7), static_cast<String::Language>(String::L_AS_IS|String::L_OPTIMIZE_BIT), &cs), std::string("a \0 b", 5));
 
+	// skipUTF8Char/lengthUTF8 тоже обрабатывают NUL по длине.
+	static const XMLByte nul_utf8[]={'A', 0, 'B'};
+	CHECK_EQ(lengthUTF8(nul_utf8, nul_utf8+3), 3u);
+	CHECK_EQ(getUTF8BytePos(nul_utf8, nul_utf8+3, 3), 3u);
+	CHECK_EQ(getUTF8CharPos(nul_utf8, nul_utf8+3, 2), 2u);
+	String nul_string=make_cord_string(nul, String::L_CLEAN);
+	CHECK_EQ(nul_string.length(utf8), 3u);
+	CHECK_EQ(bytes(nul_string.mid(utf8, 1, 3)), std::string("\0B", 2));
+	CHECK_EQ(bytes(nul_string.right(utf8, 2)), std::string("\0B", 2));
+
 	// transcode и escape обрабатывают NUL по длине; NUL в UTF-8→1251 остаётся 0,
 	// в 1251→UTF-8 и escape/escape_JSON заменяется на '?'.
 	static const std::string nul_inputs[]={
@@ -2104,6 +2187,7 @@ int main() {
 	run_test("shared_data_and_state", test_shared_data_and_state);
 	run_test("shared_data_and_state_extended", test_shared_data_and_state_extended);
 	run_test("utf8_matrix_and_caches", test_utf8_matrix_and_caches);
+	run_test("utf8_truncated_bounds", test_utf8_truncated_bounds);
 	run_test("more_languages_and_whitespace", test_more_languages_and_whitespace);
 	TEST_DONE("apus string core");
 }
