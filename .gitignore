@@ -11,6 +11,8 @@ unit/build*/
 *.profraw
 *.profdata
 
+/diff-parser3-repro/
+
 # Scratch files written by parser3/tests runs (upstream tests, not fixtures)
 /parser3/tests/155.cfg
 /parser3/tests/158.named

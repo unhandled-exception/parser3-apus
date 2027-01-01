@@ -137,6 +137,7 @@ APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/baseline.sh
 - Crypto golden: `parser3/tests/apus-NNN-crypto-*.html`.
 - `./tools/bench-crypto.sh` собирает и запускает OpenSSL-only бенчмарк `apus/crypto` (информационно, без порогов). Исторический сравнительный замер `cifra` vs OpenSSL и методика описаны в [`crypto-bench.md`](crypto-bench.md).
 - `./tools/bench-parser3.sh` собирает и сравнивает варианты Parser3 по времени компиляции/выполнения, CPU, wall-clock, памяти и размеру бинарника (информационно, без порогов). Методика, опции и базовый отчёт описаны в [`parser3-bench.md`](parser3-bench.md).
+- `./tools/diff-parser3.py` прогоняет детерминированный синтетический корпус через два бинарника `parser3` (`base` и `current`), сравнивает stdout/stderr/код возврата и taint-пробы, проверяет вывод security-oracle и сохраняет минимальные репро при расхождениях. Это обязательный локальный шаг перед приёмкой оптимизационного среза; в CI harness не входит. Запуск, опции и формат результата описаны в [`parser3-diff.md`](parser3-diff.md).
 - Контроль размера: дельта к baseline ≤100 KiB. Для production profile по одному набору baseline на платформу: `docker/baseline.txt` (arm64) и `docker/baseline-x86_64.txt` (amd64).
 
 ## Расширение VS Code и скиллы
