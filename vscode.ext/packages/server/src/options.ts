@@ -564,8 +564,17 @@ function optionKeysInComment(content: string, names: string[]): Set<string> {
     if (content[pos] === '{') {
       const close = content.indexOf('}', pos + 1);
       if (close < 0) continue;
-      const candidate = content.slice(pos + 1, close);
+      const inner = content.slice(pos + 1, close);
+      const dotIn = inner.indexOf('.');
+      const candidate = dotIn >= 0 ? inner.slice(0, dotIn) : inner;
       if (!names.includes(candidate)) continue;
+      if (dotIn >= 0) {
+        const parsed = readKey(pos + 1 + dotIn + 1);
+        if (parsed) keys.add(parsed.key);
+        pos = close + 1;
+        i = pos - 1;
+        continue;
+      }
       pos = close + 1;
     } else {
       const name = names.find((candidate) => content.startsWith(candidate, pos));

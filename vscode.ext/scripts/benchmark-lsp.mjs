@@ -185,7 +185,7 @@ function createSyntheticWorkspace() {
       '  $result[ok]',
       '@staticBench[]',
       '  $result[$AuthModel:staticBench]',
-      '  $gost[${apus/crypto:versions}.gostAvailable]',
+      '  $gost[${apus/crypto:versions.gostAvailable}]',
       '  ^AuthModel:staticBench.inc[]',
       '',
     ].join('\n'),

@@ -557,7 +557,7 @@ function parseStaticFieldCompletion(linePrefix: string): StaticFieldCompletionPa
     return { kind: 'head', className: plainHead[1]! };
   }
   const bracedPath =
-    /^\$\{([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_/-]*):([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_-]*)\}((?:\.[A-Za-zА-Яа-яЁё0-9_-]*)*)$/.exec(
+    /^\$\{([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_/-]*):([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_-]*)((?:\.[A-Za-zА-Яа-яЁё0-9_-]*)*)$/.exec(
       tail,
     );
   const plainPath =

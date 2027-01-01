@@ -127,7 +127,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   и методы с учётом предков, PF2-цепочек и шаблонов; `MAIN` — встроенные операторы,
   `^Class:`/`^Class::` — статические методы и конструкторы, после `@` и `#@` —
   директивы; после `$Class:`, `${Class:`, `$BASE:` предлагаются статические поля
-  класса, после `${Class:field}.` — ключи hash-поля, после
+  класса, после `${Class:field.` и `${Class:field.path.` — ключи hash-поля, после
   `^Class:field[.path].` — методы типа статического поля. Карточка показывает
   сигнатуру и `##`-описание. В пустом аргументе
   вызова (`^method[|]`, `^method(a;|)` и т. п.) по `Ctrl+Space` подсказываются
@@ -451,7 +451,7 @@ file.
   ancestors, PF2 chains and templates; `MAIN` built-in operators,
   `^Class:`/`^Class::` static methods and constructors, directives after `@` and
   `#@`; after `$Class:`, `${Class:`, `$BASE:` static class fields are suggested,
-  after `${Class:field}.` — hash keys, after `^Class:field[.path].` — methods of
+  after `${Class:field.` and `${Class:field.path.` — hash keys, after `^Class:field[.path].` — methods of
   the static field type. The card shows the signature and `##`
   documentation. In an empty call
   argument (`^method[|]`, `^method(a;|)`, etc.) `Ctrl+Space` suggests parameters,

@@ -126,7 +126,7 @@ describe('static fields', () => {
       'main.p': [
         '@main[]',
         '  $result[${apus/crypto:versions}]',
-        '  $gost[${apus/crypto:versions}.gostAvailable]',
+        '  $gost[${apus/crypto:versions.gostAvailable}]',
         '  $versions[${apus/crypto:versions}]',
         '',
       ].join('\n'),
@@ -139,7 +139,7 @@ describe('static fields', () => {
         'locals',
         '',
         '@run[]',
-        '  $lValue[${apus/crypto:versions}.gostAvailable]',
+        '  $lValue[${apus/crypto:versions.gostAvailable}]',
         '',
         '  $result[$lValue]',
         '',
@@ -154,7 +154,7 @@ describe('static fields', () => {
     expect(keyHover).toContain('bool');
     expect(hoverText(ws, paths['types.p']!, '$lValue', 1, 1)).toContain('bool');
     expect(completionLabels(ws, main, '${apus/crypto:')).toContain('versions');
-    expect(completionLabels(ws, main, '${apus/crypto:versions}.')).toEqual(
+    expect(completionLabels(ws, main, '${apus/crypto:versions.')).toEqual(
       expect.arrayContaining(['gostAvailable', 'gostEngine', 'openssl']),
     );
     const refs = getReferences(ws, uriOf(main), posOf(main, 'versions'), true);
@@ -433,6 +433,29 @@ describe('static fields', () => {
     expect(getDefinition(ws, uri, posOf(file, '$Mutable:value', 1, 9))).toHaveLength(1);
     await ws.refreshMetadataAsync();
     expect(hoverText(ws, file, '$Mutable:value', 1, 9)).toContain('string');
+  });
+
+  it('completes static field paths inside braces and not after the closing brace', () => {
+    const { ws, paths } = setupProject({
+      'classes.p': [
+        '@CLASS',
+        'Nested',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@init[]',
+        '  $Nested:cfg[^hash::create[$.group[^hash::create[$.name[ok]]]]]',
+        '',
+        '@run[]',
+        '  $probe[${Nested:cfg.group.}]',
+        '  $probe2[${Nested:cfg}.]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['classes.p']!;
+    expect(completionLabels(ws, file, '${Nested:cfg.group.')).toContain('name');
+    expect(completionLabels(ws, file, '${Nested:cfg}.')).not.toContain('group');
   });
 
   it('resolves static fields from mixins and braced ${CLASS.field}', () => {

@@ -309,9 +309,9 @@ describe('parser', () => {
     expect(text.slice(subBase.nameRange.start, subBase.nameRange.end)).toBe('v');
     expect(occurrenceOf('$sub', 'sub')).toBeDefined();
 
-    const continued = occurrenceOf('${self.field}.suffix', 'self');
-    expect(continued.propertyChain).toEqual(['field', 'suffix']);
-    expect(text.slice(continued.propertyNameRanges[1].start, continued.propertyNameRanges[1].end)).toBe('suffix');
+    const continued = occurrenceOf('${self.field}', 'self');
+    expect(continued.propertyChain).toEqual(['field']);
+    expect(text.slice(continued.range.start, continued.range.end)).toBe('${self.field}');
 
     expect(
       result.tokens.some(
@@ -368,12 +368,14 @@ describe('parser', () => {
     expect(find('$sub-name', 'sub-name').propertyChain).toEqual([]);
   });
 
-  it('models static fields with path after the field and write form', () => {
+  it('models static fields with path inside braces and unbraced write form', () => {
     const text = [
       '@main[]',
-      '  ${apus/crypto:versions}.gostAvailable',
+      '  ${apus/crypto:versions.gostAvailable}',
       '  $Class:field',
       '  ${Class:field}[value]',
+      '  ${Class:field.path}',
+      '  $Class:field[value]',
       '',
     ].join('\n');
     const result = parse(text);
@@ -383,15 +385,30 @@ describe('parser', () => {
       (v) => v.className === 'apus/crypto' && v.fieldName === 'versions',
     );
     expect(pathField).toBeDefined();
-    expect(pathField?.range.start).toBe(text.indexOf('${apus/crypto:versions}'));
+    expect(pathField?.range.start).toBe(text.indexOf('${apus/crypto:versions.gostAvailable}'));
     expect(pathField?.range.end).toBe(
-      text.indexOf('${apus/crypto:versions}') + '${apus/crypto:versions}.gostAvailable'.length,
+      text.indexOf('${apus/crypto:versions.gostAvailable}') +
+        '${apus/crypto:versions.gostAvailable}'.length,
     );
     expect(pathField?.propertyChain).toEqual(['gostAvailable']);
     expect(
       text.slice(pathField!.propertyNameRanges[0]!.start, pathField!.propertyNameRanges[0]!.end),
     ).toBe('gostAvailable');
     expect(pathField?.kind).toBe('read');
+    const outerPathField = result.symbols.staticFields.find(
+      (v) => v.className === 'apus/crypto' && v.fieldName === 'versions' && v.range.start !== pathField?.range.start,
+    );
+    expect(outerPathField).toBeUndefined();
+    const bracedRead = result.symbols.staticFields.find(
+      (v) => v.braced && text.slice(v.range.start, v.range.end) === '${Class:field.path}',
+    );
+    expect(bracedRead?.kind).toBe('read');
+    expect(bracedRead?.propertyChain).toEqual(['path']);
+    const bracedAt = result.symbols.staticFields.find(
+      (v) => v.braced && text.slice(v.range.start, v.range.end) === '${Class:field}',
+    );
+    expect(bracedAt?.kind).toBe('read');
+    expect(bracedAt?.propertyChain).toEqual([]);
     const unbraced = result.symbols.staticFields.find(
       (v) => v.className === 'Class' && v.fieldName === 'field' && !v.braced,
     );
@@ -401,10 +418,52 @@ describe('parser', () => {
       (v) => v.kind === 'write' && v.className === 'Class',
     );
     expect(writeFields).toHaveLength(1);
-    expect(writeFields[0]?.braced).toBe(true);
-    expect(writeFields[0]?.fieldName).toBe('field');
-    expect(writeFields[0]?.node.type).toBe('PutExpression');
+    expect(writeFields[0]?.braced).toBe(false);
+    expect(text.slice(writeFields[0]!.range.start, writeFields[0]!.range.end)).toBe('$Class:field[value]');
+    expect(result.symbols.staticFields.some((v) => v.braced && v.kind === 'write')).toBe(false);
     expect(result.symbols.variables.some((v) => v.rawName === 'Class')).toBe(false);
+  });
+
+  it('stops braced variable and static references at the closing brace', () => {
+    const text = [
+      '@main[]',
+      '${x}.v',
+      '${x.v}',
+      '$x.v',
+      '${x}[new]',
+      '${x}(new)',
+      '${x}{body}',
+      '${a.b}.suffix',
+      '${v.[$key]}.extra',
+      '${h.($expr)}.extra',
+      '${name}.html',
+      '${name}-suffix',
+      '^${x}.contains[fields]',
+      '^if(${x}.v)',
+      '^if(${x}[new])',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const vars = result.symbols.variables;
+    const at = (slice: string, rawName: string) =>
+      vars.find(
+        (v) =>
+          v.rawName === rawName && text.slice(v.range.start, v.range.end) === slice,
+      );
+
+    expect(at('${x}', 'x')?.propertyChain).toEqual([]);
+    expect(at('${x.v}', 'x')?.propertyChain).toEqual(['v']);
+    expect(at('$x.v', 'x')?.propertyChain).toEqual(['v']);
+    expect(vars.find((v) => v.rawName === 'x' && text.slice(v.range.start, v.range.end) === '${x}')?.kind).toBe('read');
+    expect(vars.filter((v) => v.rawName === 'x' && v.kind === 'write')).toEqual([]);
+    expect(at('${a.b}', 'a')?.propertyChain).toEqual(['b']);
+    expect(at('${v.[$key]}', 'v')?.propertyChain).toEqual([]);
+    expect(at('$key', 'key')).toBeDefined();
+    expect(at('${h.($expr)}', 'h')?.propertyChain).toEqual([]);
+    expect(vars.some((v) => v.propertyChain.includes('suffix') || v.propertyChain.includes('extra'))).toBe(false);
+    expect(result.symbols.calls.some((c) => c.methodName === 'contains')).toBe(false);
   });
 
   it('parses method calls on static field values separately from static methods', () => {

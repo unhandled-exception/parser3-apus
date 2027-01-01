@@ -220,7 +220,7 @@ describe('commented option handler diagnostics', () => {
         '## aOptions.showNewButton — активная опция.',
         '## aOptions.quotedKey — ключ в кавычках.',
         '  $aOptions.showNewButton',
-        '# ${aOptions}.bracedKey',
+        '# ${aOptions.bracedKey}',
         '# ^aOptions.contains(parenKey)',
         '# ^aOptions.contains{curlyKey}',
         '# ^aOptions.contains["quotedKey"]',

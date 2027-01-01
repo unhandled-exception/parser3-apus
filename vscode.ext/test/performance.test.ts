@@ -959,7 +959,7 @@ describe('representative workspace quick fixes', () => {
         '  ^string.base64[$.pad]',
         '  $TargetModel:staticValue[1]',
         '  $result2[$TargetModel:staticValue]',
-        '  $gost[${apus/crypto:versions}.gostAvailable]',
+        '  $gost[${apus/crypto:versions.gostAvailable}]',
         '  $result[ok]',
         '',
       ].join('\n'),
