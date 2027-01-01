@@ -1557,6 +1557,20 @@ function hasDefaultGetterInFile(parsed: ParseResult, className: string): boolean
   return false;
 }
 
+function isHashOptionOperation(call: CallSite): boolean {
+  const receiver =
+    call.className ??
+    (call.callSyntax === 'method' && call.receiverSegments?.length === 1
+      ? call.receiverSegments[0]!.replace(/^\$/, '')
+      : undefined);
+  return (
+    receiver === 'hash' &&
+    (call.methodName === 'create' ||
+      call.methodName === 'union' ||
+      call.methodName === 'add')
+  );
+}
+
 function optionKeyDiagnostics(
   file: IndexedFile,
   project: ProjectIndex | undefined,
@@ -1728,6 +1742,8 @@ function optionKeyDiagnostics(
     }
     return model;
   };
+  const isOpenOptionModel = (model: ReturnType<typeof callOptionModel>): boolean =>
+    !model.applicable || !model.explicitContract || model.options.open;
   // Кеши ниже живут один вызов optionKeyDiagnostics: при следующем пересчёте диагностик они создаются заново.
   const localKeysByMethod = new Map<
     MethodDeclaration,
@@ -1784,6 +1800,7 @@ function optionKeyDiagnostics(
         if (parameter.syntax === 'curly') continue;
         const argIndex = parameter.index;
         if (isRenderHashArgument(candidateCall, argIndex)) continue;
+        if (isHashOptionOperation(candidateCall)) continue;
         const argText = text.slice(parameter.range.start, parameter.range.end).trim();
         const name = parseSimpleVariableName(argText);
         if (!name) continue;
@@ -1814,13 +1831,7 @@ function optionKeyDiagnostics(
     const variableCalls = variableCallsFor(method).get(variableName) ?? [];
     for (const { call: candidateCall, argIndex } of variableCalls) {
       const candidateModel = callOptionModel(candidateCall, argIndex);
-      if (
-        !candidateModel.applicable ||
-        candidateModel.options.open ||
-        !candidateModel.explicitContract
-      ) {
-        continue;
-      }
+      if (isOpenOptionModel(candidateModel)) continue;
       for (const key of candidateModel.options.keys.keys()) accepted.add(key);
     }
     byVariable.set(variableName, accepted);
@@ -1894,11 +1905,7 @@ function optionKeyDiagnostics(
         (prior) => {
           if (prior.call.range.start >= call.range.start) return false;
           const priorModel = callOptionModel(prior.call, prior.argIndex);
-          return (
-            !priorModel.applicable ||
-            !priorModel.explicitContract ||
-            priorModel.options.open
-          );
+          return isOpenOptionModel(priorModel);
         },
       );
       if (openedByPriorCall) continue;

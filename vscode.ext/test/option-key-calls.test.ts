@@ -1086,12 +1086,12 @@ describe('option-key comments and local hash ordering', () => {
         '  $lExpr[$.limit(# $.commentBogus(6)',
         '1)]',
         '  ^Target:method[$lExpr]',
-        '  $lCreate[^hash::create[$.limit(1)',
+        '  $lCreate[^hash::create[$.limit(1) $.bogusCreate(2)',
         '# $.commentCreate(7)',
         '  ]]',
         '  ^Target:method[$lCreate]',
         '  $lUnion[$.limit(1)]',
-        '  $lUnion[^hash::add[$lUnion;$.limit(2)',
+        '  $lUnion[^hash::add[$lUnion;$.limit(2) $.bogusUnion(3)',
         '# $.commentUnion(8)',
         '  ]]',
         '  ^Target:method[$lUnion]',
@@ -1104,13 +1104,18 @@ describe('option-key comments and local hash ordering', () => {
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     const diagnostics = diagnose(ws, caller);
-    expect(diagnostics).toHaveLength(3);
-    expect(diagnostics[0]?.message).toBe(
-      'Метод @method не принимает опцию «aOptions.bogusFallback»; допустимые опции: aOptions.a, aOptions.limit',
+    expect(diagnostics).toHaveLength(5);
+    const messages = diagnostics.map((item) => item.message);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('«aOptions.bogusFallback»'),
+        expect.stringContaining('«aOptions.bareUnknown»'),
+        expect.stringContaining('«aOptions.bogusCreate»'),
+        expect.stringContaining('«aOptions.bogusUnion»'),
+      ]),
     );
-    expect(diagnostics[1]?.message).toContain('«aOptions.limt»');
-    expect(diagnostics[1]?.message).toContain('; возможно, имелось в виду «aOptions.limit»');
-    expect(diagnostics[2]?.message).toContain('«aOptions.bareUnknown»');
+    const limt = messages.find((message) => message.includes('«aOptions.limt»'));
+    expect(limt).toContain('; возможно, имелось в виду «aOptions.limit»');
     const callerText = fs.readFileSync(caller, 'utf8');
     const located = ws.locate(pathToFileURL(fs.realpathSync(caller)).href);
     const commentPosition = offsetToPosition(
@@ -1130,6 +1135,52 @@ describe('option-key comments and local hash ordering', () => {
           action.title === 'Удалить строку комментария',
       ),
     ).toBe(false);
+  });
+
+  it('skips top-level expression comments in round option arguments', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.limit — лимит.',
+        '  $aOptions.limit',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Target:method($.limt(1) # $.topCommentBogus(9)',
+        ')',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('«aOptions.limt»');
+    expect(diagnostics[0]?.message).not.toContain('topCommentBogus');
   });
 
   it('keeps indented hash lines as real keys according to Parser3 tokens', () => {
@@ -1347,7 +1398,7 @@ describe('option-key comments and local hash ordering', () => {
         '  $result[ok]',
         '',
         '@dynamicRead[]',
-        '  $l[$.a(1)]',
+        '  $l[$.a(1) $.b(2)]',
         '  $target[$l.$key]',
         '  ^Target:methodAC[$l]',
         '  $result[ok]',

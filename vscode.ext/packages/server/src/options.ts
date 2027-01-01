@@ -484,10 +484,12 @@ export function literalHashOptionKeys(file: IndexedFile, range: Range): LiteralH
   );
 }
 
+export type ParameterOptionEntry = Pick<OptionEntry, 'key' | 'keyRange' | 'entries'>;
+
 export function parameterOptionEntries(
   file: IndexedFile,
   parameter: CallParameter,
-): OptionEntry[] {
+): ParameterOptionEntry[] {
   const range = parameter.range;
   const expected = scanTopLevelHashKeys(
     file.text.slice(range.start, range.end),
@@ -519,11 +521,6 @@ export function parameterOptionEntries(
   return expected.map((entry) => ({
     key: entry.key,
     keyRange: entry.range,
-    valueSyntax: 'square',
-    valueRange: { start: entry.range.end, end: entry.range.end },
-    valueContentRange: { start: entry.range.end, end: entry.range.end },
-    valueNode: parameter.argument.node,
-    isLiteral: false,
   }));
 }
 
@@ -1319,14 +1316,15 @@ function localHashPolicy(file: IndexedFile, method: MethodDeclaration): LocalHas
   const controlFlowCalls = calls.filter((call) =>
     LOCAL_HASH_CONTROL_FLOW.has(call.methodName),
   );
-  const coverageCache = new Map<number, boolean>();
+  const coverageCache = new Map<string, boolean>();
   const controlFlowCovers = (range: Range): boolean => {
-    let covered = coverageCache.get(range.start);
+    const key = `${range.start}:${range.end}`;
+    let covered = coverageCache.get(key);
     if (covered === undefined) {
       covered = controlFlowCalls.some(
         (call) => call.range.start <= range.start && call.range.end >= range.end,
       );
-      coverageCache.set(range.start, covered);
+      coverageCache.set(key, covered);
     }
     return covered;
   };
@@ -1352,12 +1350,16 @@ function localHashPolicy(file: IndexedFile, method: MethodDeclaration): LocalHas
       variable.rawName !== 'this'
     ) {
       localNames.add(variable.rawName);
-      events.add(variable.range.start);
+      events.add(variable.range.end);
     }
   }
   for (const variable of variables) {
-    if (variable.propertyChain.length > 0 && localNames.has(variable.rawName)) {
-      events.add(variable.range.start);
+    if (!localNames.has(variable.rawName)) continue;
+    if (
+      variable.propertyChain.length > 0 ||
+      hasDynamicLocalKeyAccess(file, variable)
+    ) {
+      events.add(variable.range.end);
     }
   }
   for (const call of calls) {
@@ -1370,7 +1372,7 @@ function localHashPolicy(file: IndexedFile, method: MethodDeclaration): LocalHas
       );
       return !!name && localNames.has(name);
     });
-    if (receivesLocal && controlFlowCovers(call.range)) events.add(call.range.start);
+    if (receivesLocal && controlFlowCovers(call.range)) events.add(call.range.end);
   }
   const policy: LocalHashPolicy = {
     variables,
@@ -1624,10 +1626,10 @@ export function localHashStateOffset(
   let hi = events.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (events[mid]! < offset) lo = mid + 1;
+    if (events[mid]! <= offset) lo = mid + 1;
     else hi = mid;
   }
-  return lo === 0 ? method.range.start + 1 : events[lo - 1]! + 1;
+  return lo === 0 ? method.range.start + 1 : events[lo - 1]!;
 }
 
 export function resolveLocalVariableHashKeys(
