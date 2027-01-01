@@ -896,6 +896,14 @@ static void change_case_UTF8(XMLCh src, XMLByte*& outPtr, const Charset::UTF8Cas
 	store_UTF8(change_case_UTF8(src, table), outPtr);
 }
 
+static bool copy_UTF8_bytes(const XMLByte* src, size_t count, XMLByte*& outPtr, const XMLByte* outEnd) {
+	if((size_t)(outEnd - outPtr) < count)
+		return false;
+	for(size_t i=0; i<count; i++)
+		*outPtr++=src[i];
+	return true;
+}
+
 void change_case_UTF8(const XMLByte* srcData, size_t srcLen, XMLByte* toFill, size_t toFillLen, const Charset::UTF8CaseTable& table) {
 	const XMLByte* srcPtr=srcData;
 	const XMLByte* srcEnd=srcData+srcLen;
@@ -915,7 +923,24 @@ void change_case_UTF8(const XMLByte* srcData, size_t srcLen, XMLByte* toFill, si
 		
 		// See how many trailing src bytes this sequence is going to require
 		const unsigned int trailingBytes = gUTFBytes[firstByte];
+		const size_t available = (size_t)(srcEnd - srcPtr);
+
+		// Bytes with no sequence (0x80..0xBF) and truncated tails are copied as-is
+		size_t raw_len=0;
+		if(trailingBytes==0)
+			raw_len=1;
+		else if(available<=trailingBytes)
+			raw_len=available;
+		if(raw_len) {
+			const bool copied=copy_UTF8_bytes(srcPtr, raw_len, outPtr, outEnd);
+			srcPtr+=raw_len;
+			if(!copied)
+				break;
+			continue;
+		}
 		
+		const XMLByte* sequence=srcPtr;
+
 		// Looks ok, so lets build up the value
 		uint tmpVal=0;
 		switch(trailingBytes) {
@@ -932,15 +957,24 @@ void change_case_UTF8(const XMLByte* srcData, size_t srcLen, XMLByte* toFill, si
 		}
 		tmpVal-=gUTFOffsets[trailingBytes];
 		
-		//  If it will fit into a single char, then change its case
-		if(!(tmpVal & 0xFFFF0000))
-			change_case_UTF8(tmpVal, outPtr, table);
-		else // the case table is 16-bit, the chars after U+FFFF (emoji) are kept as-is
-			for(const XMLByte* from=srcPtr-trailingBytes-1; from<srcPtr; )
-				*outPtr++=*from++;
+		const size_t char_size=trailingBytes+1;
+		if(tmpVal & 0xFFFF0000) {
+			// the case table is 16-bit, the chars after U+FFFF (emoji) are kept as-is
+			if(!copy_UTF8_bytes(sequence, char_size, outPtr, outEnd))
+				break;
+		} else {
+			XMLByte encoded[6];
+			XMLByte* encodedPtr=encoded;
+			store_UTF8(change_case_UTF8(tmpVal, table), encodedPtr);
+			const size_t encoded_size=encodedPtr-encoded;
+			if(encoded_size!=char_size)
+				break; // preserve end pointers do not match for complete malformed sequences
+			if(!copy_UTF8_bytes(encoded, encoded_size, outPtr, outEnd))
+				break;
+		}
 	}
 	
-	if(srcPtr!=outPtr)
+	if((size_t)(srcPtr-srcData)!=(size_t)(outPtr-toFill))
 		throw Exception(0, 0, "change_case_UTF8 error: end pointers do not match");
 }
 
