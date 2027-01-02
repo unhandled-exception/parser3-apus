@@ -479,10 +479,31 @@ static size_t getUTF8CharPosOrNotFound(const XMLByte* srcPtr, const XMLByte* src
 	}
 }
 
+static size_t find_substr(const String::Body& body, const String::Body& substr, size_t offset) {
+	size_t substr_length=substr.length();
+	if(!substr_length)
+		return CORD_NOT_FOUND;
+	size_t self_length=body.length();
+	if(offset>self_length || substr_length>self_length-offset)
+		return CORD_NOT_FOUND;
+	// плоские CORD без NUL-байтов ищутся быстрее через strstr; остальные случаи идут через CORD_str
+	CORD body_cord=body.get_cord();
+	CORD substr_cord=substr.get_cord();
+	if(body_cord && substr_cord && CORD_IS_STRING(body_cord) && CORD_IS_STRING(substr_cord)) {
+		const char* self_str=(const char*)body_cord;
+		const char* substr_str=(const char*)substr_cord;
+		if(!memchr(self_str, 0, self_length) && !memchr(substr_str, 0, substr_length)) {
+			const char* found=strstr(self_str+offset, substr_str);
+			return found ? (size_t)(found-self_str) : CORD_NOT_FOUND;
+		}
+	}
+	return body.pos(substr, offset);
+}
+
 size_t String::pos(const String::Body substr, size_t this_offset, Language lang) const {
 	size_t substr_length=substr.length();
 	while(true) {
-		size_t substr_begin=body.pos(substr, this_offset);
+		size_t substr_begin=find_substr(body, substr, this_offset);
 		
 		if(substr_begin==CORD_NOT_FOUND)
 			return STRING_NOT_FOUND;
