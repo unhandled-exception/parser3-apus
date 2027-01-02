@@ -33,11 +33,37 @@ export interface WorkspaceLintProgress {
   folders: WorkspaceLintFolderResult[];
   summary: WorkspaceLintSummary;
   totalFiles: number;
+  final: boolean;
+}
+
+export interface WorkspaceLintFileMeta {
+  canonicalPath: string;
+  canonicalRoot: string;
+  project: ProjectIndex;
+  file: IndexedFile;
+  folderIndex: number;
+  relativePath: string;
+}
+
+export interface WorkspaceLintDeferredTarget {
+  targetIndex: number;
+  meta: WorkspaceLintFileMeta;
+}
+
+export interface WorkspaceLintInternalResult extends WorkspaceLintResult {
+  deferred: WorkspaceLintDeferredTarget[];
+  totalFiles: number;
 }
 
 export interface WorkspaceLintOptions {
   onFileChecked?: (file: WorkspaceLintFileResult) => void;
   onProgress?: (progress: WorkspaceLintProgress) => void;
+  mapFolderRoot?: (root: string, info: { canonicalRoot: string }) => string;
+  mapFileResult?: (
+    result: WorkspaceLintFileResult,
+    meta: WorkspaceLintFileMeta,
+  ) => WorkspaceLintFileResult;
+  deferFile?: (meta: WorkspaceLintFileMeta) => boolean;
   yieldToEventLoop?: () => Promise<void>;
   now?: () => number;
   progressIntervalMs?: number;
@@ -63,6 +89,16 @@ export function emptyWorkspaceLintSummary(): WorkspaceLintSummary {
 
 export function cancelledWorkspaceLintResult(): WorkspaceLintResult {
   return { cancelled: true, folders: [], summary: emptyWorkspaceLintSummary() };
+}
+
+export function cancelledWorkspaceLintInternalResult(
+  totalFiles: number,
+): WorkspaceLintInternalResult {
+  return {
+    ...cancelledWorkspaceLintResult(),
+    deferred: [],
+    totalFiles,
+  };
 }
 
 export class WorkspaceLintSingleFlight {
@@ -128,18 +164,24 @@ export async function lintWorkspace(
   rules: DiagnosticRuleSettings,
   isCancelled: () => boolean,
   options: WorkspaceLintOptions = {},
-): Promise<WorkspaceLintResult> {
+): Promise<WorkspaceLintInternalResult> {
   const yieldToEventLoop =
     options.yieldToEventLoop ??
     (() => new Promise<void>((resolve) => setImmediate(resolve)));
   const now = options.now ?? (() => Date.now());
   const progressIntervalMs = options.progressIntervalMs ?? PROGRESS_INTERVAL_MS;
+  const mapFolderRoot = options.mapFolderRoot ?? ((root: string) => root);
+  const mapFileResult =
+    options.mapFileResult ?? ((result: WorkspaceLintFileResult) => result);
   const folders: WorkspaceLintFolderResult[] = [];
   const targets: WorkspaceLintTarget[] = [];
   const seenPaths = new Set<string>();
   for (const project of workspace.getProjects()) {
     const folderIndex = folders.length;
-    folders.push({ root: project.root, files: [] });
+    folders.push({
+      root: mapFolderRoot(project.root, { canonicalRoot: project.root }),
+      files: [],
+    });
     for (const file of project.getFiles()) {
       if (seenPaths.has(file.path)) continue;
       const relativePath = workspaceLintRelativePath(project, file);
@@ -148,33 +190,54 @@ export async function lintWorkspace(
       targets.push({ folderIndex, project, file, relativePath });
     }
   }
+  const metas: WorkspaceLintFileMeta[] = targets.map((target) => ({
+    canonicalPath: target.file.path,
+    canonicalRoot: target.project.root,
+    project: target.project,
+    file: target.file,
+    folderIndex: target.folderIndex,
+    relativePath: target.relativePath,
+  }));
+  const deferredIndexes = new Set<number>();
+  const deferred: WorkspaceLintDeferredTarget[] = [];
+  for (let targetIndex = 0; targetIndex < targets.length; targetIndex++) {
+    const meta = metas[targetIndex]!;
+    if (options.deferFile?.(meta)) {
+      deferred.push({ targetIndex, meta });
+      deferredIndexes.add(targetIndex);
+    }
+  }
   const summary: WorkspaceLintSummary = { ...EMPTY_SUMMARY };
-  const totalFiles = targets.length;
+  const nonDeferredTotal = targets.length - deferred.length;
   const progress = (): WorkspaceLintProgress => ({
     folders: folders.map((folder) => ({
       root: folder.root,
       files: [...folder.files],
     })),
     summary: { ...summary },
-    totalFiles,
+    totalFiles: nonDeferredTotal,
+    final: false,
   });
   let lastProgressAt = -Infinity;
-  const sendProgress = (force: boolean): void => {
+  const sendProgress = (): void => {
     if (!options.onProgress) return;
     const current = now();
-    if (!force && current - lastProgressAt < progressIntervalMs) return;
+    if (current - lastProgressAt < progressIntervalMs) return;
     lastProgressAt = current;
     options.onProgress(progress());
   };
-  const cancelledResult = (): WorkspaceLintResult => {
-    sendProgress(true);
-    return cancelledWorkspaceLintResult();
-  };
-  for (const target of targets) {
-    if (isCancelled()) return cancelledResult();
+  for (let targetIndex = 0; targetIndex < targets.length; targetIndex++) {
+    if (isCancelled()) {
+      return cancelledWorkspaceLintInternalResult(targets.length);
+    }
     await yieldToEventLoop();
-    if (isCancelled()) return cancelledResult();
-    const result: WorkspaceLintFileResult = {
+    if (isCancelled()) {
+      return cancelledWorkspaceLintInternalResult(targets.length);
+    }
+    if (deferredIndexes.has(targetIndex)) continue;
+    const target = targets[targetIndex]!;
+    const meta = metas[targetIndex]!;
+    const rawResult: WorkspaceLintFileResult = {
       uri: target.file.uri,
       relativePath: target.relativePath,
       diagnostics: collectDiagnostics({
@@ -186,12 +249,14 @@ export async function lintWorkspace(
           : {}),
       }),
     };
-    folders[target.folderIndex].files.push(result);
+    const result = mapFileResult(rawResult, meta);
+    folders[target.folderIndex]!.files.push(result);
     countFileDiagnostics(result, summary);
     options.onFileChecked?.(result);
-    sendProgress(false);
+    sendProgress();
   }
-  if (isCancelled()) return cancelledResult();
-  sendProgress(true);
-  return { cancelled: false, folders, summary };
+  if (isCancelled()) {
+    return cancelledWorkspaceLintInternalResult(targets.length);
+  }
+  return { cancelled: false, folders, summary, deferred, totalFiles: targets.length };
 }

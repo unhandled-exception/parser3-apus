@@ -106,9 +106,8 @@ describe('streaming workspace lint', () => {
       'progress:1/3',
       'file:b.p',
       'file:c.p',
-      'progress:3/3',
     ]);
-    expect(progress).toHaveLength(2);
+    expect(progress).toHaveLength(1);
     expect(progress[0].folders).toHaveLength(1);
     expect(progress[0].folders[0].files.map((file) => file.relativePath)).toEqual(['a.p']);
     expect(progress[0].summary).toMatchObject({
@@ -117,9 +116,9 @@ describe('streaming workspace lint', () => {
       problems: 1,
       warnings: 1,
     });
-    expect(progress[1].folders).toEqual(result.folders);
-    expect(progress[1].summary).toEqual(result.summary);
-    expect(progress[1].totalFiles).toBe(3);
+    expect(progress[0].final).toBe(false);
+    expect(progress[0].totalFiles).toBe(3);
+    expect(result.totalFiles).toBe(3);
   });
 
   it('sends final partial progress on cancellation and returns the atomic cancelled result', async () => {
@@ -151,7 +150,7 @@ describe('streaming workspace lint', () => {
       },
     );
 
-    expect(events).toEqual(['file:a.p', 'progress:1/3', 'file:b.p', 'progress:2/3']);
+    expect(events).toEqual(['file:a.p', 'progress:1/3', 'file:b.p']);
     expect(result).toEqual({
       cancelled: true,
       folders: [],
@@ -163,14 +162,16 @@ describe('streaming workspace lint', () => {
         warnings: 0,
         informations: 0,
       },
+      deferred: [],
+      totalFiles: 3,
     });
     expect(progress.at(-1)).toMatchObject({
       totalFiles: 3,
-      summary: { checkedFiles: 2, problemFiles: 2, problems: 2 },
+      final: false,
+      summary: { checkedFiles: 1, problemFiles: 1, problems: 1 },
     });
     expect(progress.at(-1)?.folders[0].files.map((file) => file.relativePath)).toEqual([
       'a.p',
-      'b.p',
     ]);
   });
 
@@ -227,12 +228,61 @@ describe('streaming workspace lint', () => {
       'progress:1/3',
       'file:b.p',
       'file:c.p',
-      'progress:3/3',
     ]);
     expect(progress.at(-1)).toMatchObject({
       totalFiles: 3,
-      summary: { checkedFiles: 3, problemFiles: 3, problems: 3 },
+      final: false,
+      summary: { checkedFiles: 1, problemFiles: 1, problems: 1 },
     });
+  });
+  it('defers files before collection, maps roots and results, and reports non-deferred totalFiles', async () => {
+    const workspace = await setupWorkspace({
+      'a.p': cleanText('A'),
+      'b.p': badText('B'),
+      'c.p': cleanText('C'),
+    });
+    const checked: string[] = [];
+    const progressed: WorkspaceLintProgress[] = [];
+    const deferredSeen: string[] = [];
+    const mappedSeen: string[] = [];
+    const result = await lintWorkspace(
+      workspace,
+      onlyRule('missing-locals'),
+      () => false,
+      {
+        deferFile: (meta) => {
+          deferredSeen.push(meta.relativePath);
+          return meta.relativePath === 'b.p';
+        },
+        mapFolderRoot: (root) => `/mapped${root}`,
+        mapFileResult: (fileResult, meta) => {
+          mappedSeen.push(meta.relativePath);
+          return {
+            ...fileResult,
+            relativePath: `mapped:${fileResult.relativePath}`,
+          };
+        },
+        onFileChecked: (file) => checked.push(file.relativePath),
+        onProgress: (update) => progressed.push(update),
+        yieldToEventLoop: async () => undefined,
+        now: () => 0,
+        progressIntervalMs: 0,
+      },
+    );
+    expect(deferredSeen.sort()).toEqual(['a.p', 'b.p', 'c.p']);
+    expect(mappedSeen).toEqual(['a.p', 'c.p']);
+    expect(checked).toEqual(['mapped:a.p', 'mapped:c.p']);
+    expect(progressed.every((update) => update.final === false)).toBe(true);
+    expect(progressed[0]!.totalFiles).toBe(2);
+    expect(result.totalFiles).toBe(3);
+    expect(result.folders[0]!.root.startsWith('/mapped')).toBe(true);
+    expect(result.folders[0]!.files.map((file) => file.relativePath)).toEqual([
+      'mapped:a.p',
+      'mapped:c.p',
+    ]);
+    expect(result.deferred.map((item) => [item.targetIndex, item.meta.relativePath])).toEqual([
+      [1, 'b.p'],
+    ]);
   });
 });
 

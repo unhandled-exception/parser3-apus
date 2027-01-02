@@ -249,7 +249,7 @@ function insertMethodIntoClass(
   const declarations = project.findClassDeclarations(className);
   if (declarations.length === 0) return undefined;
   const declaration =
-    declarations.find((entry) => entry.file === currentFile) ?? declarations[0]!;
+    declarations.find((entry) => entry.file.path === currentFile.path) ?? declarations[0]!;
   const targetFile = declaration.file;
 
   const getSetMethods = targetFile.parse.symbols.methods
@@ -374,7 +374,7 @@ function moduleClassReferenceAt(
 ): string | undefined {
   if (!hasAssignModuleCall(file)) return undefined;
   for (const binding of project.getModuleBindings(isCancelled)) {
-    if (binding.file !== file || !binding.classDef) continue;
+    if (binding.file.path !== file.path || !binding.classDef) continue;
     const classDef = binding.classDef;
     const range = classDef.classNameRange ?? classDef.range;
     if (offset >= range.start && offset <= range.end) {

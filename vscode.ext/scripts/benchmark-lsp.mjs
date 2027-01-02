@@ -10,13 +10,17 @@ import { BENCHMARK_RULE_SETS, benchmarkRuleSettings } from './benchmark-lsp-rule
 const require = createRequire(import.meta.url);
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const extRoot = path.resolve(scriptDir, '..');
+const distRoot = process.env.BENCH_DIST_ROOT
+  ? path.resolve(process.env.BENCH_DIST_ROOT)
+  : extRoot;
 
-const catalogPath = path.join(extRoot, 'packages', 'catalog', 'dist', 'index.js');
-const serverIndexPath = path.join(extRoot, 'packages', 'server', 'dist', 'index.js');
-const diagnosticsPath = path.join(extRoot, 'packages', 'server', 'dist', 'diagnostics.js');
-const variablesPath = path.join(extRoot, 'packages', 'server', 'dist', 'variables.js');
-const parserPath = path.join(extRoot, 'packages', 'parser', 'dist', 'index.js');
-const serverBundle = path.join(extRoot, 'packages', 'server', 'dist', 'parser3-apus-lsp.js');
+const catalogPath = path.join(distRoot, 'packages', 'catalog', 'dist', 'index.js');
+const serverIndexPath = path.join(distRoot, 'packages', 'server', 'dist', 'index.js');
+const diagnosticsPath = path.join(distRoot, 'packages', 'server', 'dist', 'diagnostics.js');
+const variablesPath = path.join(distRoot, 'packages', 'server', 'dist', 'variables.js');
+const parserPath = path.join(distRoot, 'packages', 'parser', 'dist', 'index.js');
+const serverBundle = path.join(distRoot, 'packages', 'server', 'dist', 'parser3-apus-lsp.js');
+const clientUrisPath = path.join(distRoot, 'packages', 'server', 'dist', 'client-uris.js');
 for (const file of [catalogPath, serverIndexPath, variablesPath, parserPath, serverBundle]) {
   if (!fs.existsSync(file)) {
     console.error(`dist is missing (${file}); run \`npm run build\` first`);
@@ -58,6 +62,26 @@ const {
   DEFAULT_DIAGNOSTIC_RULES,
 } = require(serverIndexPath);
 const buildVariableIndex = variablesModule.buildVariableIndex;
+let ClientUriMapper;
+let benchmarkPathCodec;
+let benchmarkFileUrlCodec;
+try {
+  const clientUris = require(clientUrisPath);
+  ClientUriMapper = clientUris.ClientUriMapper;
+  benchmarkPathCodec = clientUris.pathCodec;
+  benchmarkFileUrlCodec = clientUris.fileUrlCodec;
+} catch {
+  // Старый dist без client-uris.js: используем identity-адаптер.
+}
+const benchmarkMapper = ClientUriMapper
+  ? new ClientUriMapper({
+      platform: process.platform,
+      path: benchmarkPathCodec(process.platform),
+      url: benchmarkFileUrlCodec(process.platform),
+    })
+  : {
+      toClientUri: (target) => ('uri' in target ? target.uri : target.canonicalPath),
+    };
 
 const repeats = Math.max(1, Number(process.env.BENCH_REPEATS || 3));
 const externalRoots = (process.env.BENCH_ROOTS || '')
@@ -395,10 +419,33 @@ function createSyntheticWorkspace() {
   if (loaded.errors.length > 0) {
     throw new Error(`synthetic catalog errors: ${JSON.stringify(loaded.errors)}`);
   }
+  const canonicalRoot = fs.realpathSync(root);
+  const linkRoot = path.join(parent, 'project-link');
+  let clientRoot = root;
+  try {
+    fs.symlinkSync(
+      canonicalRoot,
+      linkRoot,
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    clientRoot = linkRoot;
+  } catch {
+    // На Windows без прав на symlink/junction оставляем обычный корень.
+  }
+  const targetPath = path.join(root, 'src/models/auth.p');
   return {
     roots: [root],
     snapshot: loaded.snapshot,
-    targetPath: path.join(root, 'src/models/auth.p'),
+    clientRoot,
+    clientRoots: [clientRoot],
+    clientRootEntries: [
+      {
+        uri: pathToFileURL(clientRoot).href,
+        canonicalPath: canonicalRoot,
+      },
+    ],
+    clientTargetPath: path.join(clientRoot, path.relative(root, targetPath)),
+    targetPath,
     passThroughPath,
     linkFieldsPath,
     parserEdgePath: path.join(root, 'src/parser_edges.p'),
@@ -421,6 +468,14 @@ function listParserFiles(dir, out = []) {
     else if (/\.(p|pt)$/i.test(entry.name)) out.push(full);
   }
   return out;
+}
+
+function canonicalPathOr(filePath) {
+  try {
+    return fs.realpathSync(filePath);
+  } catch {
+    return filePath;
+  }
 }
 
 function median(values) {
@@ -451,8 +506,8 @@ function editedTargetText(original) {
     : `${original}\n# benchmark edit\n`;
 }
 
-async function runLspEditFlow(roots, targetPath) {
-  const uri = pathToFileURL(targetPath).href;
+async function runLspEditFlow(roots, targetPath, clientTargetPath = targetPath) {
+  const uri = pathToFileURL(clientTargetPath).href;
   const original = fs.readFileSync(targetPath, 'utf8');
   const updated = editedTargetText(original);
   const child = cp.spawn(process.execPath, [serverBundle, '--stdio'], {
@@ -676,6 +731,13 @@ async function main() {
           roots: externalRoots,
           snapshot: loaded.snapshot,
           targetPath,
+          clientRoot: externalRoots[0],
+          clientRoots: externalRoots,
+          clientRootEntries: externalRoots.map((root) => ({
+            uri: pathToFileURL(root).href,
+            canonicalPath: canonicalPathOr(root),
+          })),
+          clientTargetPath: targetPath,
           cleanup: () => {},
           files: externalRoots.flatMap((root) => listParserFiles(root)),
         };
@@ -1219,6 +1281,53 @@ async function main() {
         throw new Error('benchmark getHover(ordinary) returned no hover');
       }
       console.log(`ordinary hover (${ordinaryTarget.label}): yes`);
+      if (typeof benchmarkMapper.setClientRoots === 'function') {
+        benchmarkMapper.setClientRoots(fixture.clientRootEntries ?? []);
+      }
+      if (typeof benchmarkMapper.noteOpen === 'function') {
+        benchmarkMapper.noteOpen(
+          pathToFileURL(fixture.clientTargetPath).href,
+          file.path,
+        );
+      }
+      const identityLocations = ordinaryDefinitions.map((location) => location.uri);
+      const mappingItems = await measure(
+        'map client URIs (locations)',
+        () =>
+          ordinaryDefinitions.map((location) =>
+            benchmarkMapper.toClientUri({ uri: location.uri }),
+          ),
+        repeats,
+      );
+      console.log(
+        `mapping locations: items=${mappingItems.length}; changed=${mappingItems.filter((uri, index) => uri !== identityLocations[index]).length}`,
+      );
+      const editForMapping = getRenameEdits(
+        workspace,
+        file.uri,
+        ordinaryTarget.position,
+        'renamedBenchmarkIdentifier',
+      );
+      const identityEdits =
+        'error' in editForMapping
+          ? []
+          : Object.keys(editForMapping.edit.changes ?? {});
+      const mappingEdits = await measure(
+        'map client URIs (WorkspaceEdit keys)',
+        () => {
+          if ('error' in editForMapping) return [];
+          return Object.keys(editForMapping.edit.changes ?? {}).map((uri) =>
+            benchmarkMapper.toClientUri({ uri }),
+          );
+        },
+        repeats,
+      );
+      console.log(
+        `mapping edits: keys=${mappingEdits.length}; changed=${mappingEdits.filter((uri, index) => uri !== identityEdits[index]).length}`,
+      );
+      console.log(
+        `mapping identity-baseline: locations=${identityLocations.length}; edits=${identityEdits.length}`,
+      );
     }
 
     let referenceTarget;
@@ -1651,7 +1760,11 @@ async function main() {
       fs.rmSync(extraWorkspaceRoot, { recursive: true, force: true });
     }
 
-    await runLspEditFlow(fixture.roots, fixture.targetPath);
+    await runLspEditFlow(
+      fixture.clientRoots ?? fixture.roots,
+      fixture.targetPath,
+      fixture.clientTargetPath ?? fixture.targetPath,
+    );
   } finally {
     fixture.cleanup();
   }

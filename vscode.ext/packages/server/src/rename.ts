@@ -196,9 +196,12 @@ function detectRename(
   uri: string,
   position: { line: number; character: number },
   isCancelled?: CancellationCheck,
+  freshFile?: IndexedFile,
 ): RenameDetection | undefined {
   if (isCancelled?.()) return undefined;
-  const { file, project } = workspace.locate(uri);
+  const located = workspace.locate(uri);
+  const file = freshFile ?? located.file;
+  const project = located.project;
   if (!file || !project) return undefined;
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return undefined;
@@ -925,7 +928,7 @@ export function hasMethodLocalNameConflict(
     if (
       sites.some(
         (site) =>
-          site.file === file && site.methodKey === key && site.name === name,
+          site.file.path === file.path && site.methodKey === key && site.name === name,
       )
     ) {
       return true;
@@ -1413,8 +1416,9 @@ export function getPrepareRename(
   uri: string,
   position: { line: number; character: number },
   isCancelled?: CancellationCheck,
+  freshFile?: IndexedFile,
 ): PrepareRenameResult | null {
-  const detection = detectRename(workspace, uri, position, isCancelled);
+  const detection = detectRename(workspace, uri, position, isCancelled, freshFile);
   if (!detection || isCancelled?.()) return null;
   return {
     range: rangeToLsp(detection.file, detection.range),
@@ -1428,15 +1432,18 @@ export function getRenameEdits(
   position: { line: number; character: number },
   newName: string,
   isCancelled?: CancellationCheck,
+  freshFile?: IndexedFile,
 ): RenameResult {
   if (isCancelled?.()) return cancelledRename();
-  const detection = detectRename(workspace, uri, position, isCancelled);
+  const detection = detectRename(workspace, uri, position, isCancelled, freshFile);
   if (!detection) return { error: 'Символ не поддерживает переименование' };
   if (isCancelled?.()) return cancelledRename();
   if (!isValidIdentifier(newName)) {
     return { error: 'Недопустимое имя идентификатора Parser3' };
   }
-  const { file, project } = workspace.locate(uri);
+  const located = workspace.locate(uri);
+  const file = freshFile ?? located.file;
+  const project = located.project;
   if (!file || !project) return { error: 'Файл не найден в проекте' };
   if (detection.kind === 'local') {
     const sites = detection.index.locals.get(detection.key) ?? [];
@@ -1448,7 +1455,7 @@ export function getRenameEdits(
         if (
           list.some(
             (site) =>
-              site.file === detection.file &&
+              site.file.path === detection.file.path &&
               site.methodKey === methodKey &&
               site.name === newName &&
               `${site.file.path}|${site.methodKey}|${site.name}` !== detection.key,

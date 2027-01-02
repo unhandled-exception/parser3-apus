@@ -129,6 +129,17 @@ When opening a PR, assign it to the author of the changes (`gh pr create --assig
 
 When mentioning a PR or issue in a reply to the owner, always include its full clickable URL — `https://github.com/unhandled-exception/parser3-apus/pull/<n>` or `https://github.com/unhandled-exception/parser3-apus/issues/<n>` — not just `#<n>` (the number may accompany the URL). To open one locally, `gh pr view <n> --web` or `gh issue view <n> --web`.
 
+### Эпик #786
+
+Сабтикеты эпика #786 (включая #806) идут отдельными PR в ветку
+`feature/786-vscode-epic` из веток `feature/<iid>-<slug>`, созданных от неё.
+База `code-review` и замеров — `feature/786-vscode-epic`; PR в эпик не
+запускает `ci.yml` и `platforms.yml`, а финальный PR
+`feature/786-vscode-epic` в `apus-dev` запускает полный CI и платформенный
+stage по явной команде владельца. Это осознанное исключение из общего правила
+PR в `apus-dev`; контракт и baseline описаны в ADR 0027 и
+`docs/agents/performance.md`.
+
 ### Branch cleanup
 
 Delete a branch (local and remote) as soon as its result is merged into `apus-dev` or `master`. Remote branches are removed by GitHub (`delete_branch_on_merge`); locally run `tools/cleanup-branches.sh` — dry-run by default, `--apply` deletes merged local `feature/*` and `research/*` branches (by ancestry or patch-id for squash-merges). The script never touches `apus-dev`, `master`, the current branch or branches checked out in other worktrees, and never changes the remote. Delete `research/*` branches after their report is merged via a docs PR or the ticket is closed as unneeded. Never delete a branch with work in progress. See `docs/development.md`.

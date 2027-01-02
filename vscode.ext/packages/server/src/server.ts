@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import {
   CodeActionKind,
   Diagnostic,
@@ -14,7 +14,7 @@ import {
 } from 'vscode-languageserver/node';
 import { CallSite, ParseResult, parse } from '@parser3-apus/parser';
 import { CatalogManager } from '@parser3-apus/catalog';
-import { DocumentManager, PendingDocumentWork } from './documents';
+import { DocumentManager } from './documents';
 import { DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES } from './class-prefixes';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
@@ -24,7 +24,7 @@ import {
   parseDiagnosticRuleSettings,
   parseMethodDocMarkerClassPrefixes,
 } from './diagnostics';
-import { getDocumentLinks, getLocalDocumentLinks } from './document-links';
+import { resolveDocumentLinks, resolveLocalDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
 import { getHoverForFile } from './hover';
@@ -45,15 +45,25 @@ import {
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
 import {
+  cancelledWorkspaceLintResult,
   emptyWorkspaceLintSummary,
   isWorkspaceLintFile,
   lintWorkspace,
   WORKSPACE_LINT_PROGRESS_NOTIFICATION,
+  WorkspaceLintFileMeta,
   WorkspaceLintFileResult,
+  WorkspaceLintFolderResult,
+  WorkspaceLintProgress,
   WorkspaceLintResult,
-  WorkspaceLintSingleFlight,
 } from './lint-workspace';
-import { IndexedFile, ProjectIndex, WorkspaceManager, canonicalPath } from './project';
+import { ClientUriMapper, fileUrlCodec, pathCodec } from './client-uris';
+import {
+  IndexedFile,
+  ProjectIndex,
+  TextRangeLocation,
+  WorkspaceManager,
+  canonicalPath,
+} from './project';
 import { computeLocalSemanticTokens, computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
 import { relativePathInside } from './util';
@@ -64,6 +74,7 @@ const INCREMENTAL_SYNC_DELAY_MS = 100;
 interface SendDiagnosticsOptions {
   text?: string;
   onlyIfChanged?: boolean;
+  forget?: boolean;
 }
 
 interface PublishDiagnosticsOptions extends SendDiagnosticsOptions {
@@ -148,21 +159,27 @@ function sameRoots(left: string[], right: string[]): boolean {
   return left.length === right.length && left.every((root, index) => root === right[index]);
 }
 
-function rootPathsFromInitialize(params: InitializeParams): string[] {
-  const roots: string[] = [];
+function clientRootEntriesFromInitialize(
+  params: InitializeParams,
+): Array<{ uri: string; canonicalPath: string }> {
+  const entries: Array<{ uri: string; canonicalPath: string }> = [];
   if (params.workspaceFolders && params.workspaceFolders.length > 0) {
     for (const folder of params.workspaceFolders) {
       const folderPath = uriToWorkspacePath(folder.uri);
-      if (folderPath) roots.push(folderPath);
+      if (folderPath) entries.push({ uri: folder.uri, canonicalPath: canonicalPath(folderPath) });
     }
   } else if (params.rootUri) {
     const rootPath = uriToWorkspacePath(params.rootUri);
-    if (rootPath) roots.push(rootPath);
+    if (rootPath) entries.push({ uri: params.rootUri, canonicalPath: canonicalPath(rootPath) });
   } else if (params.rootPath) {
-    roots.push(params.rootPath);
+    entries.push({
+      uri: pathToFileURL(params.rootPath).href,
+      canonicalPath: canonicalPath(params.rootPath),
+    });
   }
-  return normalizeRoots(roots);
+  return entries;
 }
+
 
 export async function startServer(options: ServerOptions = {}): Promise<void> {
   const connection = createConnection(ProposedFeatures.all);
@@ -173,14 +190,26 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let methodDocMarkerClassPrefixes: string[] = [
     ...DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES,
   ];
-  let workspaceScan = new Map<string, Diagnostic[]>();
+  interface WorkspaceScanEntry {
+    uri: string;
+    diagnostics: Diagnostic[];
+  }
+  let workspaceScan = new Map<string, WorkspaceScanEntry>();
+  let lastWorkspaceScan = new Map<string, { diagnostics: Diagnostic[]; epoch: number }>();
+  let suspended = new Map<string, WorkspaceScanEntry>();
+  let diagnosticsEpoch = 1;
   const publishedDiagnostics = new Map<string, PublishedDiagnosticsSnapshot>();
   const sendDiagnostics = (
     uri: string,
     diagnostics: Diagnostic[],
     options: SendDiagnosticsOptions = {},
   ): void => {
-    const { text, onlyIfChanged = false } = options;
+    const { text, onlyIfChanged = false, forget = false } = options;
+    if (forget) {
+      publishedDiagnostics.delete(uri);
+      connection.sendDiagnostics({ uri, diagnostics: [] });
+      return;
+    }
     const previous = publishedDiagnostics.get(uri);
     if (
       onlyIfChanged &&
@@ -197,6 +226,101 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     });
     connection.sendDiagnostics({ uri, diagnostics });
   };
+  const platformCodec = pathCodec(process.platform);
+  const platformUrl = fileUrlCodec(process.platform);
+  const mapper = new ClientUriMapper({
+    platform: process.platform,
+    path: platformCodec,
+    url: platformUrl,
+  });
+  let clientRootEntries: Array<{ uri: string; canonicalPath: string }> = [];
+  let appliedRootsSnapshot = new Map<string, string[]>();
+  let pendingRootTransitions = new Map<
+    string,
+    { from: string[]; to: string[] }
+  >();
+  const rootsByCanonicalRoot = (
+    entries: Array<{ uri: string; canonicalPath: string }>,
+  ): Map<string, string[]> => {
+    const result = new Map<string, string[]>();
+    for (const entry of entries) {
+      const list = result.get(entry.canonicalPath) ?? [];
+      list.push(entry.uri);
+      result.set(entry.canonicalPath, list);
+    }
+    return result;
+  };
+  const canonicalPathForUri = (uri: string): string | null => {
+    const fsPath = uriToWorkspacePath(uri);
+    return fsPath ? canonicalPath(fsPath) : null;
+  };
+  const requestContext = (uri: string) => ({
+    uri,
+    canonicalPath: canonicalPathForUri(uri),
+  });
+  const canonicalPathFromFileUri = (uri: string): string | null => {
+    if (!uri.startsWith('file:')) return null;
+    try {
+      return platformCodec.normalize(platformUrl.fileURLToPath(uri));
+    } catch {
+      return null;
+    }
+  };
+  const mapOutgoingUri = (
+    uri: string,
+    context?: { uri: string; canonicalPath: string | null },
+    local = false,
+  ): string => {
+    if (!uri.startsWith('file:')) {
+      return mapper.toClientUri({ uri }, context);
+    }
+    const decoded = canonicalPathFromFileUri(uri);
+    if (!decoded) return uri;
+    const canonical = local ? canonicalPath(decoded) : decoded;
+    return mapper.toClientUri({ canonicalPath: canonical }, context);
+  };
+  const mapLocation = <T extends { uri: string }>(
+    location: T,
+    context?: { uri: string; canonicalPath: string | null },
+  ): T => ({ ...location, uri: mapOutgoingUri(location.uri, context) });
+  const mapLocations = (
+    locations: TextRangeLocation[],
+    context?: { uri: string; canonicalPath: string | null },
+  ): TextRangeLocation[] => locations.map((location) => mapLocation(location, context));
+  const mapWorkspaceEdit = (
+    edit: import('vscode-languageserver/node').WorkspaceEdit,
+    context?: { uri: string; canonicalPath: string | null },
+  ): import('vscode-languageserver/node').WorkspaceEdit => {
+    if (!edit.changes) return edit;
+    const changes: Record<string, import('vscode-languageserver/node').TextEdit[]> = {};
+    for (const [uri, edits] of Object.entries(edit.changes)) {
+      const mapped = mapOutgoingUri(uri, context);
+      const list = changes[mapped] ?? [];
+      list.push(...edits);
+      changes[mapped] = list;
+    }
+    return { ...edit, changes };
+  };
+  const mapCodeAction = (
+    action: import('vscode-languageserver/node').CodeAction,
+    context?: { uri: string; canonicalPath: string | null },
+  ): import('vscode-languageserver/node').CodeAction => {
+    const mapped: import('vscode-languageserver/node').CodeAction = { ...action };
+    if (action.edit) mapped.edit = mapWorkspaceEdit(action.edit, context);
+    if (action.command) {
+      const command = { ...action.command };
+      if (Array.isArray(command.arguments)) {
+        command.arguments = command.arguments.map((arg) => {
+          if (arg && typeof arg === 'object' && typeof (arg as { uri?: unknown }).uri === 'string') {
+            return { ...(arg as object), uri: mapOutgoingUri((arg as { uri: string }).uri, context) };
+          }
+          return arg;
+        });
+      }
+      mapped.command = command;
+    }
+    return mapped;
+  };
   const fileWatchers: fs.FSWatcher[] = [];
   let documents: DocumentManager;
   let shuttingDown = false;
@@ -206,6 +330,20 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let clientSupportsWorkspaceFolders = false;
   let workspaceFoldersSubscribed = false;
   let suppressCatalogWorkspaceTask = false;
+  let stateQueueTail: Promise<void> = Promise.resolve();
+  const enqueueStateTask = <T>(task: () => Promise<T> | T): Promise<T> => {
+    const run = async (): Promise<T> => {
+      return await task();
+    };
+    const result = stateQueueTail.then(run, run);
+    stateQueueTail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
+  // Внешние и таймерные задачи обязаны проходить через FIFO-очередь целиком;
+  // внутри уже выполняющейся FIFO-задачи workspace обновляется напрямую.
   const runWorkspaceTask = <T>(task: () => Promise<T>): Promise<T> => {
     const execute = async (): Promise<T> => {
       workspaceBusy = true;
@@ -215,12 +353,15 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         workspaceBusy = false;
       }
     };
-    const run = workspaceReady.then(execute, execute);
+    const run = enqueueStateTask(execute);
     workspaceReady = run.then(
       () => undefined,
       () => undefined,
     );
     return run;
+  };
+  const enqueueAfterCurrent = <T>(task: () => Promise<T> | T): void => {
+    void enqueueStateTask(task);
   };
   const output = (level: 'info' | 'warn' | 'error', message: string): void => {
     const text = `[${level}] ${message}`;
@@ -277,45 +418,57 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       sendDiagnostics(uri, [], { onlyIfChanged });
       return;
     }
-    if (!located.file) {
-      let parseResult = parsed;
-      let content = text;
-      if (!parseResult || content === undefined) {
-        const state = documents.ensureParsed(uri);
-        parseResult = state?.parsed;
-        content = state?.document.getText();
-      }
-      if (!parseResult || content === undefined) {
-        sendDiagnostics(uri, [], { onlyIfChanged });
-        return;
-      }
-      const file: IndexedFile = {
-        path: uri,
-        uri,
-        text: content,
-        parse: parseResult,
-        external: false,
-      };
+    if (located.file && located.project) {
+      const canonical = located.file.path;
+      const state = documents.ensureParsed(uri, {
+        notify: false,
+        canonicalPath: canonical,
+      });
+      const content = text ?? state?.document.getText() ?? located.file.text;
+      const parseResult = parsed ?? state?.parsed ?? located.file.parse;
+      const file: IndexedFile =
+        content === located.file.text && parseResult === located.file.parse
+          ? located.file
+          : {
+              ...located.file,
+              text: content,
+              parse: parseResult,
+            };
       sendDiagnostics(
         uri,
         collectDiagnostics({
           file,
-          rules: localDiagnosticRuleSettings(diagnosticRules),
+          project: located.project,
+          rules: diagnosticRules,
           methodDocMarkerClassPrefixes,
         }),
         { text: content, onlyIfChanged },
       );
       return;
     }
+    let parseResult = parsed;
+    let content = text;
+    if (!parseResult || content === undefined) {
+      const state = documents.ensureParsed(uri, {
+          notify: false,
+          ...(canonicalPathForUri(uri) ? { canonicalPath: canonicalPathForUri(uri)! } : {}),
+        });
+      parseResult = state?.parsed;
+      content = state?.document.getText();
+    }
+    if (!parseResult || content === undefined) {
+      sendDiagnostics(uri, [], { onlyIfChanged });
+      return;
+    }
+    const file = localFileFor(uri, content, parseResult);
     sendDiagnostics(
       uri,
       collectDiagnostics({
-        file: located.file,
-        project: located.project,
-        rules: diagnosticRules,
+        file,
+        rules: localDiagnosticRules(),
         methodDocMarkerClassPrefixes,
       }),
-      { text: located.file.text, onlyIfChanged },
+      { text: content, onlyIfChanged },
     );
   };
 
@@ -342,7 +495,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     let parseResult = parsed;
     let content = text;
     if (!parseResult || content === undefined) {
-      const state = documents.ensureParsed(uri);
+      const state = documents.ensureParsed(uri, {
+          notify: false,
+          ...(canonicalPathForUri(uri) ? { canonicalPath: canonicalPathForUri(uri)! } : {}),
+        });
       parseResult = state?.parsed;
       content = state?.document.getText();
     }
@@ -365,47 +521,70 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
   };
 
+  const liveOpenUris = (): Set<string> => new Set(documents.uris());
+
   const refreshWorkspaceScanDiagnostics = (): void => {
-    if (!workspace || workspaceScan.size === 0) return;
-    const next = new Map<string, Diagnostic[]>();
-    for (const uri of workspaceScan.keys()) {
-      if (documents.has(uri)) continue;
-      const located = workspace.locate(uri);
-      if (!located.file || isIgnoredUri(located.project, uri)) {
-        sendDiagnostics(uri, []);
+    if (!workspace) return;
+    for (const [canonical, entry] of [...workspaceScan]) {
+      if (
+        documents.has(pathToFileURL(canonical).href) ||
+        mapper.openUrisFor(canonical).length > 0
+      ) {
+        continue;
+      }
+      const project = workspace.findProjectForPath(canonical);
+      const file = workspace.findFileByUri(pathToFileURL(canonical).href);
+      if (!file || !project || project.isIgnoredPath(canonical)) {
+        sendDiagnostics(entry.uri, [], { forget: true });
+        workspaceScan.delete(canonical);
+        lastWorkspaceScan.delete(canonical);
+        suspended.delete(canonical);
         continue;
       }
       const diagnostics = collectDiagnostics({
-        file: located.file,
-        project: located.project,
+        file,
+        project,
         rules: diagnosticRules,
         methodDocMarkerClassPrefixes,
       });
-      next.set(uri, diagnostics);
-      sendDiagnostics(uri, diagnostics);
+      const nextUri = mapper.primaryUriFor(canonical);
+      if (nextUri !== entry.uri) sendDiagnostics(entry.uri, [], { forget: true });
+      workspaceScan.set(canonical, { uri: nextUri, diagnostics });
+      const last = lastWorkspaceScan.get(canonical);
+      if (last) lastWorkspaceScan.set(canonical, { diagnostics, epoch: diagnosticsEpoch });
+      sendDiagnostics(nextUri, diagnostics);
     }
-    workspaceScan = next;
   };
 
   const pruneWorkspaceScanDiagnostics = (): void => {
-    if (!workspace || workspaceScan.size === 0) return;
+    if (!workspace) return;
     const available = new Set<string>();
     for (const project of workspace.getProjects()) {
       for (const file of project.getFiles()) {
         if (isWorkspaceLintFile(project, file)) available.add(file.path);
       }
     }
-    const openUris = new Set(documents.uris());
-    for (const uri of [...workspaceScan.keys()]) {
-      const located = workspace.locate(uri);
-      if (openUris.has(uri)) {
-        workspaceScan.delete(uri);
+    const open = liveOpenUris();
+    for (const [canonical, entry] of [...workspaceScan]) {
+      if (open.has(pathToFileURL(canonical).href) || mapper.openUrisFor(canonical).length > 0) {
+        workspaceScan.delete(canonical);
         continue;
       }
-      if (!located.file || !available.has(located.file.path)) {
-        sendDiagnostics(uri, []);
-        workspaceScan.delete(uri);
+      if (!available.has(canonical)) {
+        sendDiagnostics(entry.uri, [], { forget: true });
+        workspaceScan.delete(canonical);
       }
+    }
+    for (const canonical of [...lastWorkspaceScan.keys()]) {
+      if (!available.has(canonical)) lastWorkspaceScan.delete(canonical);
+    }
+    for (const canonical of [...suspended.keys()]) {
+      if (!available.has(canonical)) suspended.delete(canonical);
+    }
+    const scanUris = new Set([...workspaceScan.values()].map((entry) => entry.uri));
+    for (const uri of [...publishedDiagnostics.keys()]) {
+      if (open.has(uri) || scanUris.has(uri)) continue;
+      sendDiagnostics(uri, [], { forget: true });
     }
   };
 
@@ -506,15 +685,30 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       ? workspace
       : undefined;
 
-  const freshOpenDocument = (
+  const freshFileFor = (
     uri: string,
     text: string,
-  ): { workspace: WorkspaceManager; file: IndexedFile; project: ProjectIndex } | undefined => {
-    const usable = usableWorkspace();
-    if (!usable) return undefined;
-    const located = usable.locate(uri);
-    if (!located.file || !located.project || located.file.text !== text) return undefined;
-    return { workspace: usable, file: located.file, project: located.project };
+    parsed: ParseResult,
+  ): { file: IndexedFile; project: ProjectIndex | undefined } => {
+    const located = workspace?.locate(uri);
+    const canonical = canonicalPathForUri(uri);
+    const fsPath = uriToWorkspacePath(uri);
+    const filePath = canonical ?? fsPath ?? uri;
+    if (
+      located?.file &&
+      located.file.path === filePath &&
+      located.file.text === text
+    ) {
+      return { file: located.file, project: located.project };
+    }
+    const file: IndexedFile = {
+      path: filePath,
+      uri: canonical && fsPath ? pathToFileURL(canonical).href : uri,
+      text,
+      parse: parsed,
+      external: false,
+    };
+    return { file, project: located?.project };
   };
 
   const pendingIncrementalPaths = new Set<string>();
@@ -544,53 +738,336 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (typeof incrementalSyncTimer.unref === 'function') incrementalSyncTimer.unref();
   };
 
-  const documentWork = new PendingDocumentWork();
-  const trackDocumentUpdate = (task: Promise<void>): void => {
-    documentWork.track(task);
-  };
+  documents = new DocumentManager({ notify: false });
+  const debounceMs = options.debounceMs ?? 40;
 
-  documents = new DocumentManager((uri, text, parsed) => {
-    if (!workspace || !uriToWorkspacePath(uri)) {
-      publishLocalDiagnosticsFor(uri, parsed, text);
-      return;
+  interface PendingBuffer {
+    uri: string;
+    version: number;
+    text: string;
+  }
+  interface PendingSnapshot {
+    seq: number;
+    docGen: number;
+    kind: 'open' | 'change' | 'close';
+    sourceUri: string;
+    overlaySourceUri: string | null;
+    aliases: string[];
+    buffers: PendingBuffer[];
+    versionByUri: Record<string, number | 'closed'>;
+    closedUris: string[];
+    closed: boolean;
+    canonicalPath: string | null;
+  }
+  interface PendingState {
+    status: 'idle' | 'scheduled' | 'running';
+    pending?: PendingSnapshot | undefined;
+    timer?: NodeJS.Timeout | undefined;
+    taskQueued: boolean;
+    seq: number;
+    appliedSeq: number;
+  }
+  interface PublishedDocumentState {
+    aliases: string[];
+    versionByUri: Record<string, number | 'closed'>;
+    closed: boolean;
+    docGen: number;
+    sourceUri: string;
+    textsByUri: Record<string, string>;
+  }
+  const pendingStates = new Map<string, PendingState>();
+  const currentDocGenByCanonical = new Map<string, number>();
+  const publishedDocumentStates = new Map<string, PublishedDocumentState>();
+  const publishedGenByCanonical = new Map<string, number>();
+  const overlayGenByCanonical = new Map<string, number>();
+  let docGenCounter = 0;
+
+  const pendingKey = (uri: string): string => canonicalPathForUri(uri) ?? uri;
+  const uriClientPathKey = (uri: string): string => {
+    if (!uri.startsWith('file:')) return uri;
+    try {
+      return platformCodec.normalizeForCompare(platformUrl.fileURLToPath(uri));
+    } catch {
+      return uri;
     }
-    const located = workspace.locate(uri);
-    if (located.project && isIgnoredUri(located.project, uri)) {
-      sendDiagnostics(uri, []);
-      return;
+  };
+  const armPendingTimer = (key: string, state: PendingState): void => {
+    if (state.timer) clearTimeout(state.timer);
+    state.timer = setTimeout(() => {
+      state.timer = undefined;
+      state.taskQueued = true;
+      void enqueueStateTask(() => runPendingTask(key));
+    }, debounceMs);
+    if (typeof state.timer.unref === 'function') state.timer.unref();
+  };
+  const createPendingSnapshot = (
+    uri: string,
+    kind: 'open' | 'change' | 'close',
+    state: PendingState,
+  ): PendingSnapshot => {
+    docGenCounter++;
+    const canonical = uriToWorkspacePath(uri) ? pendingKey(uri) : null;
+    if (canonical) currentDocGenByCanonical.set(canonical, docGenCounter);
+    const previous = state.pending;
+    let closedUris =
+      state.status === 'scheduled' && previous ? [...previous.closedUris] : [];
+    if (kind === 'close') closedUris = [...new Set([...closedUris, uri])];
+    const aliases = canonical
+      ? mapper.openUrisFor(canonical)
+      : documents.has(uri)
+        ? [uri]
+        : [];
+    const buffers = aliases.map((alias) => ({
+      uri: alias,
+      version: documents.getVersion(alias) ?? 0,
+      text: documents.getText(alias) ?? '',
+    }));
+    const versionByUri: Record<string, number | 'closed'> = {};
+    for (const buffer of buffers) versionByUri[buffer.uri] = buffer.version;
+    for (const closedUri of closedUris) versionByUri[closedUri] = 'closed';
+    let overlaySourceUri: string | null;
+    if (kind === 'close') {
+      const canonicalKey = canonical ? platformCodec.normalizeForCompare(canonical) : null;
+      overlaySourceUri =
+        aliases.find((alias) => uriClientPathKey(alias) === canonicalKey) ??
+        aliases[0] ??
+        null;
+    } else {
+      overlaySourceUri = uri;
     }
-    if (!located.project) {
-      publishLocalDiagnosticsFor(uri, parsed, text);
-      return;
+    return {
+      seq: state.seq + 1,
+      docGen: docGenCounter,
+      kind,
+      sourceUri: uri,
+      overlaySourceUri,
+      aliases,
+      buffers,
+      versionByUri,
+      closedUris,
+      closed: aliases.length === 0,
+      canonicalPath: canonical,
+    };
+  };
+  const emitPendingPublish = (
+    uri: string,
+    kind: 'open' | 'change' | 'close',
+  ): void => {
+    const key = pendingKey(uri);
+    let state = pendingStates.get(key);
+    if (!state) {
+      state = { status: 'idle', taskQueued: false, seq: 0, appliedSeq: 0 };
+      pendingStates.set(key, state);
     }
-    if (located.file && located.file.text === text) {
-      if (usableWorkspace()) {
-        publishDiagnosticsFor(uri, { parsed, text, onlyIfChanged: true });
-      } else {
-        const refreshTask = ensureMetadataFresh()
-          .then(() => {
-            if (!shuttingDown) {
-              publishDiagnosticsFor(uri, { parsed, text, onlyIfChanged: true });
-            }
-          })
-          .catch((err) => {
-            output('warn', `document diagnostics update failed: ${(err as Error).message}`);
-          });
-        trackDocumentUpdate(refreshTask);
+    const snapshot = createPendingSnapshot(uri, kind, state);
+    state.seq = snapshot.seq;
+    state.pending = snapshot;
+    if (kind === 'close') {
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = undefined;
+      if (
+        state.status === 'idle' ||
+        (state.status === 'scheduled' && !state.taskQueued)
+      ) {
+        state.status = 'scheduled';
+        state.taskQueued = true;
+        void enqueueStateTask(() => runPendingTask(key));
       }
+    } else if (state.status === 'idle') {
+      state.status = 'scheduled';
+      armPendingTimer(key, state);
+    }
+  };
+  const publishBufferDiagnostics = (
+    canonical: string,
+    buffer: PendingBuffer,
+    project: ProjectIndex | undefined,
+  ): void => {
+    const uri = buffer.uri;
+    const parsed = parse(buffer.text, { file: canonical });
+    const indexed = workspace?.findFileByUri(pathToFileURL(canonical).href);
+    const file: IndexedFile = {
+      ...(indexed ?? {
+        path: canonical,
+        uri: pathToFileURL(canonical).href,
+        text: buffer.text,
+        parse: parsed,
+        external: false,
+      }),
+      path: canonical,
+      uri,
+      text: buffer.text,
+      parse: parsed,
+    };
+    sendDiagnostics(
+      uri,
+      collectDiagnostics({
+        file,
+        ...(project ? { project } : {}),
+        rules: project ? diagnosticRules : localDiagnosticRules(),
+        methodDocMarkerClassPrefixes,
+      }),
+      { text: buffer.text },
+    );
+  };
+  const applyPendingSnapshot = (snapshot: PendingSnapshot): void => {
+    const canonical = snapshot.canonicalPath;
+    if (canonical && workspace) {
+      const project = workspace.findProjectForPath(canonical);
+      if (snapshot.overlaySourceUri !== null) {
+        const buffer = snapshot.buffers.find(
+          (entry) => entry.uri === snapshot.overlaySourceUri,
+        );
+        if (buffer) {
+          const parsed = parse(buffer.text, { file: canonical });
+          workspace.updateOpenDocumentSync(
+            snapshot.overlaySourceUri,
+            buffer.text,
+            parsed,
+            false,
+          );
+        }
+      } else if (snapshot.closed) {
+        workspace.removeOpenDocumentOverrideSync(snapshot.sourceUri);
+      }
+      overlayGenByCanonical.set(canonical, snapshot.docGen);
+      const previous = publishedDocumentStates.get(canonical);
+      const previousTexts = previous?.textsByUri ?? {};
+      const nextTexts: Record<string, string> = {};
+      for (const buffer of snapshot.buffers) {
+        nextTexts[buffer.uri] = buffer.text;
+        if (previousTexts[buffer.uri] === buffer.text) continue;
+        const located = workspace.locate(buffer.uri);
+        const bufferProject = located.project ?? project;
+        if (bufferProject && bufferProject.isIgnoredPath(canonical)) {
+          sendDiagnostics(buffer.uri, [], { text: buffer.text });
+        } else {
+          publishBufferDiagnostics(canonical, buffer, bufferProject);
+        }
+      }
+      const openKeys = new Set(snapshot.aliases.map(uriClientPathKey));
+      let primaryDiskUri: string | undefined;
+      if (snapshot.closed) {
+        const tracked =
+          workspaceScan.has(canonical) ||
+          lastWorkspaceScan.has(canonical) ||
+          suspended.has(canonical);
+        if (tracked) {
+          suspended.delete(canonical);
+          const primary = mapper.primaryUriFor(canonical);
+          primaryDiskUri = primary;
+          let diskText: string | undefined;
+          try {
+            diskText = fs.readFileSync(canonical, 'utf8');
+          } catch {
+            diskText = undefined;
+          }
+          if (diskText !== undefined && project) {
+            const parsed = parse(diskText, { file: canonical });
+            const indexed = workspace.findFileByUri(pathToFileURL(canonical).href);
+            const file: IndexedFile = {
+              ...(indexed ?? {
+                path: canonical,
+                uri: pathToFileURL(canonical).href,
+                text: diskText,
+                parse: parsed,
+                external: false,
+              }),
+              text: diskText,
+              parse: parsed,
+            };
+            const diagnostics = collectDiagnostics({
+              file,
+              project,
+              rules: diagnosticRules,
+              methodDocMarkerClassPrefixes,
+            });
+            sendDiagnostics(primary, diagnostics, { text: diskText });
+            workspaceScan.set(canonical, { uri: primary, diagnostics });
+            lastWorkspaceScan.set(canonical, {
+              diagnostics,
+              epoch: diagnosticsEpoch,
+            });
+          } else {
+            sendDiagnostics(primary, [], { forget: true });
+            workspaceScan.delete(canonical);
+            lastWorkspaceScan.delete(canonical);
+          }
+        }
+      }
+      for (const closedUri of snapshot.closedUris) {
+        if (openKeys.has(uriClientPathKey(closedUri))) continue;
+        if (
+          primaryDiskUri &&
+          uriClientPathKey(closedUri) === uriClientPathKey(primaryDiskUri)
+        ) {
+          continue;
+        }
+        sendDiagnostics(closedUri, [], { forget: true });
+        delete nextTexts[closedUri];
+      }
+      publishedDocumentStates.set(canonical, {
+        aliases: [...snapshot.aliases],
+        versionByUri: { ...snapshot.versionByUri },
+        closed: snapshot.closed,
+        docGen: snapshot.docGen,
+        sourceUri: snapshot.sourceUri,
+        textsByUri: nextTexts,
+      });
+      publishedGenByCanonical.set(canonical, snapshot.docGen);
       return;
     }
-    const updateTask = runWorkspaceTask(async () => {
-      await workspace?.updateOpenDocumentAsync(uri, text, parsed, () => shuttingDown, false);
-    })
-      .then(() => {
-        finishDocumentMetadataUpdate();
-      })
-      .catch((err) => {
-        output('warn', `document update failed: ${(err as Error).message}`);
-      });
-    trackDocumentUpdate(updateTask);
-  }, options.debounceMs ?? 40);
+    // Документы вне файловой системы (untitled) используют точный URI как ключ.
+    for (const buffer of snapshot.buffers) {
+      const state = documents.ensureParsed(buffer.uri, { notify: false });
+      if (state) {
+        publishLocalDiagnosticsFor(buffer.uri, state.parsed, buffer.text);
+      }
+    }
+    for (const closedUri of snapshot.closedUris) {
+      if (snapshot.aliases.includes(closedUri)) continue;
+      sendDiagnostics(closedUri, [], { forget: true });
+    }
+    publishedGenByCanonical.set(snapshot.sourceUri, snapshot.docGen);
+    overlayGenByCanonical.set(snapshot.sourceUri, snapshot.docGen);
+  };
+  const runPendingTask = (key: string): void => {
+    const state = pendingStates.get(key);
+    if (!state) return;
+    if (state.status !== 'scheduled' && state.status !== 'running') return;
+    if (!state.pending) {
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = undefined;
+      state.status = 'idle';
+      state.taskQueued = false;
+      return;
+    }
+    state.status = 'running';
+    state.taskQueued = false;
+    const snapshot = state.pending;
+    state.pending = undefined;
+    const maxGen = Math.max(
+      publishedGenByCanonical.get(key) ?? 0,
+      overlayGenByCanonical.get(key) ?? 0,
+    );
+    if (snapshot.docGen > maxGen) {
+      applyPendingSnapshot(snapshot);
+    }
+    state.appliedSeq = snapshot.seq;
+    const newer = pendingStates.get(key)?.pending;
+    if (newer && newer.seq > state.appliedSeq) {
+      state.status = 'scheduled';
+      if (newer.kind === 'close') {
+        state.taskQueued = true;
+        enqueueAfterCurrent(() => runPendingTask(key));
+      } else {
+        armPendingTimer(key, state);
+      }
+    } else {
+      state.status = 'idle';
+      state.taskQueued = false;
+    }
+  };
 
   let workspaceWatcherTimer: NodeJS.Timeout | undefined;
   let installFileWatchers = (): void => {};
@@ -611,6 +1088,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           }
           workspaceSettled = true;
           refreshSemanticTokens();
+          refreshWorkspaceScanDiagnostics();
           republishAllDiagnostics();
           pruneWorkspaceScanDiagnostics();
         })
@@ -740,30 +1218,70 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
   };
 
-  const applyWorkspaceFoldersChange = async (event: {
+  const clientRootPathKey = (uri: string): string | null => {
+    const fsPath = uriToWorkspacePath(uri);
+    if (!fsPath) return null;
+    let normalized = platformCodec.normalize(platformCodec.resolve(fsPath));
+    while (
+      normalized.length > 1 &&
+      normalized.endsWith(platformCodec.sep) &&
+      !/^[A-Za-z]:\\$/.test(normalized) &&
+      !/^\\\\[^\\]+\\[^\\]+\\$/.test(normalized)
+    ) {
+      normalized = normalized.slice(0, -1);
+    }
+    return platformCodec.normalizeForCompare(normalized);
+  };
+  const applyWorkspaceFoldersChange = (event: {
     added: Array<{ uri: string }>;
     removed: Array<{ uri: string }>;
-  }): Promise<void> => {
-    const removed = new Set(
-      event.removed
-        .map((folder) => uriToWorkspacePath(folder.uri))
-        .filter((entry): entry is string => entry !== undefined)
-        .map((entry) => canonicalPath(entry)),
-    );
-    const added = event.added
-      .map((folder) => uriToWorkspacePath(folder.uri))
-      .filter((entry): entry is string => entry !== undefined);
-    const nextRoots = normalizeRoots([
-      ...roots.filter((root) => !removed.has(root)),
-      ...added,
+  }): void => {
+    const removedKeys = new Set<string>();
+    for (const folder of event.removed) {
+      const key = clientRootPathKey(folder.uri);
+      if (key) removedKeys.add(key);
+    }
+    const nextClientRoots = clientRootEntries.filter((entry) => {
+      const key = clientRootPathKey(entry.uri);
+      return key === null || !removedKeys.has(key);
+    });
+    for (const folder of event.added) {
+      const key = clientRootPathKey(folder.uri);
+      if (!key) continue;
+      if (nextClientRoots.some((entry) => clientRootPathKey(entry.uri) === key)) continue;
+      const fsPath = uriToWorkspacePath(folder.uri);
+      if (!fsPath) continue;
+      nextClientRoots.push({ uri: folder.uri, canonicalPath: canonicalPath(fsPath) });
+    }
+    clientRootEntries = nextClientRoots;
+    mapper.setClientRoots(clientRootEntries);
+    const previousApplied = appliedRootsSnapshot;
+    const nextApplied = rootsByCanonicalRoot(clientRootEntries);
+    const allCanonicalRoots = new Set([
+      ...previousApplied.keys(),
+      ...nextApplied.keys(),
     ]);
-    if (sameRoots(nextRoots, roots)) return;
+    pendingRootTransitions = new Map();
+    for (const canonicalRoot of allCanonicalRoots) {
+      const from = previousApplied.get(canonicalRoot) ?? [];
+      const to = nextApplied.get(canonicalRoot) ?? [];
+      if (JSON.stringify(from) !== JSON.stringify(to)) {
+        pendingRootTransitions.set(canonicalRoot, { from, to });
+      }
+    }
+    const oldRoots = roots;
+    const nextRoots = normalizeRoots(
+      clientRootEntries
+        .map((entry) => uriToWorkspacePath(entry.uri))
+        .filter((entry): entry is string => entry !== undefined),
+    );
     roots = nextRoots;
-    markMetadataDirty();
+    const rootsChanged = !sameRoots(nextRoots, oldRoots);
+    if (rootsChanged) markMetadataDirty();
     const version = workspaceMutationVersion;
     const manager = catalogManager;
     let catalogErrors: Array<{ file: string; pointer: string; message: string }> = [];
-    if (manager) {
+    if (manager && rootsChanged) {
       suppressCatalogWorkspaceTask = true;
       try {
         manager.setProjectRoots(roots);
@@ -772,33 +1290,65 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         suppressCatalogWorkspaceTask = false;
       }
     }
-    try {
-      await runWorkspaceTask(async () => {
-        await rebuildWorkspaceNow();
-        if (options.watch !== false) installFileWatchers();
-        if (catalogErrors.length > 0) {
-          for (const err of catalogErrors) output('warn', `${err.file}${err.pointer}: ${err.message}`);
-        } else {
-          output('info', 'catalog reloaded');
+    void enqueueStateTask(async () => {
+      try {
+        if (rootsChanged) {
+          await rebuildWorkspaceNow();
+          if (options.watch !== false) installFileWatchers();
+          if (catalogErrors.length > 0) {
+            for (const err of catalogErrors) output('warn', `${err.file}${err.pointer}: ${err.message}`);
+          } else {
+            output('info', 'catalog reloaded');
+          }
         }
-      });
-    } catch (err) {
-      output('warn', `workspace folder update failed: ${(err as Error).message}`);
-      return;
-    }
-    if (shuttingDown) return;
-    if (workspaceMutationVersion === version) metadataDirty = false;
-    workspaceSettled = true;
-    refreshSemanticTokens();
-    republishAllDiagnostics();
-    pruneWorkspaceScanDiagnostics();
+        for (const [canonical, entry] of [...workspaceScan]) {
+          const nextUri = mapper.primaryUriFor(canonical);
+          if (nextUri === entry.uri) continue;
+          sendDiagnostics(entry.uri, [], { forget: true });
+          sendDiagnostics(nextUri, entry.diagnostics);
+          workspaceScan.set(canonical, { ...entry, uri: nextUri });
+        }
+        const live = liveOpenUris();
+        const scanUris = new Set([...workspaceScan.values()].map((entry) => entry.uri));
+        for (const uri of [...publishedDiagnostics.keys()]) {
+          if (live.has(uri) || scanUris.has(uri)) continue;
+          if (!uri.startsWith('file:')) continue;
+          const canonical = canonicalPathFromFileUri(uri);
+          if (!canonical) continue;
+          const nextUri = mapper.primaryUriFor(canonical);
+          if (nextUri === uri) continue;
+          if (!publishedDiagnostics.has(nextUri)) {
+            sendDiagnostics(uri, [], { forget: true });
+          }
+        }
+        for (const [canonical, entry] of [...suspended]) {
+          const nextUri = mapper.primaryUriFor(canonical);
+          if (nextUri !== entry.uri) {
+            suspended.set(canonical, { ...entry, uri: nextUri });
+          }
+        }
+        appliedRootsSnapshot = nextApplied;
+        pendingRootTransitions = new Map();
+        if (shuttingDown) return;
+        if (workspaceMutationVersion === version) metadataDirty = false;
+        workspaceSettled = true;
+        refreshSemanticTokens();
+        republishAllDiagnostics();
+        pruneWorkspaceScanDiagnostics();
+      } catch (err) {
+        output('warn', `workspace folder update failed: ${(err as Error).message}`);
+      }
+    });
   };
 
   connection.onInitialize(async (params: InitializeParams): Promise<InitializeResult> => {
     clientSupportsWorkspaceFolders = Boolean(
       params.capabilities.workspace?.workspaceFolders,
     );
-    roots = rootPathsFromInitialize(params);
+    clientRootEntries = clientRootEntriesFromInitialize(params);
+    mapper.setClientRoots(clientRootEntries);
+    appliedRootsSnapshot = rootsByCanonicalRoot(clientRootEntries);
+    roots = normalizeRoots(clientRootEntries.map((entry) => uriToWorkspacePath(entry.uri)));
     diagnosticRules = parseDiagnosticRuleSettings(params.initializationOptions);
     methodDocMarkerClassPrefixes = parseMethodDocMarkerClassPrefixes(
       params.initializationOptions,
@@ -841,6 +1391,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       });
     catalogManager.subscribe((_snapshot, errors) => {
       if (suppressCatalogWorkspaceTask) return;
+      diagnosticsEpoch++;
       markMetadataDirty();
       const version = workspaceMutationVersion;
       void runWorkspaceTask(async () => {
@@ -863,6 +1414,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           if (workspaceMutationVersion === version) metadataDirty = false;
           workspaceSettled = true;
           refreshSemanticTokens();
+          refreshWorkspaceScanDiagnostics();
           republishAllDiagnostics();
           pruneWorkspaceScanDiagnostics();
         })
@@ -918,9 +1470,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!clientSupportsWorkspaceFolders || workspaceFoldersSubscribed) return;
     try {
       connection.workspace.onDidChangeWorkspaceFolders((event) => {
-        void applyWorkspaceFoldersChange(event).catch((err) => {
-          output('warn', `workspace folder update failed: ${(err as Error).message}`);
-        });
+        applyWorkspaceFoldersChange(event);
       });
       workspaceFoldersSubscribed = true;
     } catch {
@@ -933,17 +1483,22 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     return isIgnoredUri(workspace.locate(uri).project, uri);
   };
 
-  connection.onDidChangeConfiguration(async (change) => {
+  connection.onDidChangeConfiguration((change) => {
     const settings = change.settings as Record<string, unknown> | null | undefined;
     if (!settings || typeof settings !== 'object' || !('diagnostics' in settings)) return;
-    diagnosticRules = parseDiagnosticRuleSettings(settings, diagnosticRules);
-    methodDocMarkerClassPrefixes = parseMethodDocMarkerClassPrefixes(
+    const nextRules = parseDiagnosticRuleSettings(settings, diagnosticRules);
+    const nextPrefixes = parseMethodDocMarkerClassPrefixes(
       settings,
       methodDocMarkerClassPrefixes,
     );
-    await workspaceReady;
-    republishAllDiagnostics();
-    refreshWorkspaceScanDiagnostics();
+    diagnosticsEpoch++;
+    void enqueueStateTask(() => {
+      diagnosticRules = nextRules;
+      methodDocMarkerClassPrefixes = nextPrefixes;
+      pruneWorkspaceScanDiagnostics();
+      refreshWorkspaceScanDiagnostics();
+      republishAllDiagnostics();
+    });
   });
 
   connection.onExit(() => {
@@ -955,6 +1510,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (metadataRefreshTimer) clearTimeout(metadataRefreshTimer);
     if (incrementalSyncTimer) clearTimeout(incrementalSyncTimer);
     if (workspaceWatcherTimer) clearTimeout(workspaceWatcherTimer);
+    for (const state of pendingStates.values()) {
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = undefined;
+    }
     documents.dispose();
     catalogManager?.dispose();
     for (const watcher of fileWatchers) {
@@ -968,66 +1527,93 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onDidOpenTextDocument((params) => {
     const doc = params.textDocument;
-    workspaceScan.delete(doc.uri);
-    documents.open(doc.uri, doc.text, doc.version);
+    const uri = doc.uri;
+    const canonical = canonicalPathForUri(uri);
+    mapper.noteOpen(uri, canonical);
+    if (canonical && lintWorkspaceActive) openedDuringScan.add(canonical);
+    documents.open(uri, doc.text, doc.version);
+    if (canonical) {
+      void enqueueStateTask(() => {
+        if (!documents.has(uri) && mapper.openUrisFor(canonical).length === 0) return;
+        const scanned = workspaceScan.get(canonical);
+        if (!scanned) return;
+        workspaceScan.delete(canonical);
+        suspended.set(canonical, scanned);
+        if (!mapper.openUrisFor(canonical).includes(scanned.uri)) {
+          sendDiagnostics(scanned.uri, [], { forget: true });
+        }
+      });
+    }
+    emitPendingPublish(uri, 'open');
   });
 
   connection.onDidChangeTextDocument((params: DidChangeTextDocumentParams) => {
-    documents.change(
-      params.textDocument.uri,
-      params.contentChanges,
-      params.textDocument.version,
-    );
+    const uri = params.textDocument.uri;
+    mapper.noteChange(uri);
+    documents.change(uri, params.contentChanges, params.textDocument.version);
+    emitPendingPublish(uri, 'change');
   });
 
   connection.onDidCloseTextDocument((params) => {
     const uri = params.textDocument.uri;
+    mapper.noteClose(uri);
     documents.close(uri);
-    workspaceScan.delete(uri);
-    sendDiagnostics(uri, []);
-    const closeTask = runWorkspaceTask(async () => {
-      await workspace?.closeDocumentAsync(uri, () => shuttingDown);
-    })
-      .then(() => {
-        finishDocumentMetadataUpdate();
-      })
-      .catch((err) => {
-        output('warn', `document close update failed: ${(err as Error).message}`);
-      });
-    trackDocumentUpdate(closeTask);
+    emitPendingPublish(uri, 'close');
   });
 
   connection.onDefinition(async (params, token) => {
     if (token.isCancellationRequested) return [];
     await workspaceReady;
     if (token.isCancellationRequested) return [];
-    await ensureMetadataFresh();
+    const uri = params.textDocument.uri;
+    if (!workspace || isIgnoredDocument(uri)) return [];
+    const canonical = canonicalPathForUri(uri);
+    const live = documents.ensureParsed(uri, {
+      notify: false,
+      ...(canonical ? { canonicalPath: canonical } : {}),
+    });
+    if (!live && !workspaceBusy) await ensureMetadataFresh();
     if (token.isCancellationRequested) return [];
-    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
-    documents.ensureParsed(params.textDocument.uri);
-    return getDefinition(
+    const fresh = live
+      ? freshFileFor(uri, live.document.getText(), live.parsed)
+      : undefined;
+    if (fresh && !fresh.project) return [];
+    const locations = getDefinition(
       workspace,
-      params.textDocument.uri,
+      uri,
       params.position,
       () => token.isCancellationRequested,
+      fresh?.file,
     );
+    return mapLocations(locations, requestContext(uri));
   });
 
   connection.onReferences(async (params, token) => {
     if (token.isCancellationRequested) return [];
     await workspaceReady;
     if (token.isCancellationRequested) return [];
-    await ensureMetadataFresh();
+    const uri = params.textDocument.uri;
+    if (!workspace || isIgnoredDocument(uri)) return [];
+    const canonical = canonicalPathForUri(uri);
+    const live = documents.ensureParsed(uri, {
+      notify: false,
+      ...(canonical ? { canonicalPath: canonical } : {}),
+    });
+    if (!live && !workspaceBusy) await ensureMetadataFresh();
     if (token.isCancellationRequested) return [];
-    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
-    documents.ensureParsed(params.textDocument.uri);
-    return getReferences(
+    const fresh = live
+      ? freshFileFor(uri, live.document.getText(), live.parsed)
+      : undefined;
+    if (fresh && !fresh.project) return [];
+    const locations = getReferences(
       workspace,
-      params.textDocument.uri,
+      uri,
       params.position,
       params.context.includeDeclaration,
       () => token.isCancellationRequested,
+      fresh?.file,
     );
+    return mapLocations(locations, requestContext(uri));
   });
 
   connection.onHover(async (params, token) => {
@@ -1035,14 +1621,18 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const uri = params.textDocument.uri;
     const located = workspace.locate(uri);
     if (located.project && isIgnoredUri(located.project, uri)) return null;
-    const state = documents.ensureParsed(uri);
+    const canonical = canonicalPathForUri(uri);
+    const state = documents.ensureParsed(uri, {
+      notify: false,
+      ...(canonical ? { canonicalPath: canonical } : {}),
+    });
     if (state && located.project) {
       const text = state.document.getText();
-      const fresh = freshOpenDocument(uri, text);
-      const file = fresh ? fresh.file : localFileFor(uri, text, state.parsed);
-      return getHoverForFile(fresh?.project ?? located.project, file, params.position, {
+      const fresh = freshFileFor(uri, text, state.parsed);
+      const file = fresh.project ? fresh.file : localFileFor(uri, text, state.parsed);
+      return getHoverForFile(fresh.project ?? located.project, file, params.position, {
         isCancelled: () => token.isCancellationRequested,
-        useVariableIndex: fresh !== undefined,
+        useVariableIndex: fresh.project !== undefined,
       });
     }
     // Закрытый файл берём из готового индекса, не дожидаясь его обновления.
@@ -1059,12 +1649,16 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const uri = params.textDocument.uri;
     const located = workspace.locate(uri);
     if (located.project && isIgnoredUri(located.project, uri)) return [];
-    const state = documents.ensureParsed(uri);
+    const canonical = canonicalPathForUri(uri);
+    const state = documents.ensureParsed(uri, {
+      notify: false,
+      ...(canonical ? { canonicalPath: canonical } : {}),
+    });
     if (state && located.project) {
       const text = state.document.getText();
-      const fresh = freshOpenDocument(uri, text);
-      const file = fresh ? fresh.file : localFileFor(uri, text, state.parsed);
-      return getCompletionsForFile(fresh?.project ?? located.project, file, params.position, {
+      const fresh = freshFileFor(uri, text, state.parsed);
+      const file = fresh.project ? fresh.file : localFileFor(uri, text, state.parsed);
+      return getCompletionsForFile(fresh.project ?? located.project, file, params.position, {
         isCancelled: () => token.isCancellationRequested,
       });
     }
@@ -1081,12 +1675,16 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const uri = params.textDocument.uri;
     const located = workspace.locate(uri);
     if (located.project && isIgnoredUri(located.project, uri)) return null;
-    const state = documents.ensureParsed(uri);
+    const canonical = canonicalPathForUri(uri);
+    const state = documents.ensureParsed(uri, {
+      notify: false,
+      ...(canonical ? { canonicalPath: canonical } : {}),
+    });
     if (state && located.project) {
       const text = state.document.getText();
-      const fresh = freshOpenDocument(uri, text);
-      const file = fresh ? fresh.file : localFileFor(uri, text, state.parsed);
-      return getSignatureHelpForFile(fresh?.project ?? located.project, file, params.position, {
+      const fresh = freshFileFor(uri, text, state.parsed);
+      const file = fresh.project ? fresh.file : localFileFor(uri, text, state.parsed);
+      return getSignatureHelpForFile(fresh.project ?? located.project, file, params.position, {
         isCancelled: () => token.isCancellationRequested,
       });
     }
@@ -1102,15 +1700,23 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (token.isCancellationRequested) return null;
     await workspaceReady;
     if (token.isCancellationRequested) return null;
-    await ensureMetadataFresh();
+    const uri = params.textDocument.uri;
+    if (!workspace || isIgnoredDocument(uri)) return null;
+    const canonical = canonicalPathForUri(uri);
+    const live = documents.ensureParsed(uri, {
+      notify: false,
+      ...(canonical ? { canonicalPath: canonical } : {}),
+    });
+    if (!live && !workspaceBusy) await ensureMetadataFresh();
     if (token.isCancellationRequested) return null;
-    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
-    documents.ensureParsed(params.textDocument.uri);
+    const fresh = live ? freshFileFor(uri, live.document.getText(), live.parsed) : undefined;
+    if (fresh && !fresh.project) return null;
     return getPrepareRename(
       workspace,
-      params.textDocument.uri,
+      uri,
       params.position,
       () => token.isCancellationRequested,
+      fresh?.file,
     );
   });
 
@@ -1118,28 +1724,40 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (token.isCancellationRequested) return null;
     await workspaceReady;
     if (token.isCancellationRequested) return null;
-    await ensureMetadataFresh();
+    const uri = params.textDocument.uri;
+    if (!workspace || isIgnoredDocument(uri)) return null;
+    const canonical = canonicalPathForUri(uri);
+    const live = documents.ensureParsed(uri, {
+      notify: false,
+      ...(canonical ? { canonicalPath: canonical } : {}),
+    });
+    if (!live && !workspaceBusy) await ensureMetadataFresh();
     if (token.isCancellationRequested) return null;
-    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
-    documents.ensureParsed(params.textDocument.uri);
+    const fresh = live ? freshFileFor(uri, live.document.getText(), live.parsed) : undefined;
+    if (fresh && !fresh.project) return null;
     const result = getRenameEdits(
       workspace,
-      params.textDocument.uri,
+      uri,
       params.position,
       params.newName,
       () => token.isCancellationRequested,
+      fresh?.file,
     );
     if (token.isCancellationRequested) return null;
     if ('error' in result) {
       throw new ResponseError(ErrorCodes.InvalidParams, result.error);
     }
-    return result.edit;
+    return mapWorkspaceEdit(result.edit, requestContext(uri));
   });
 
   connection.onCodeAction(async (params, token) => {
     if (token.isCancellationRequested) return [];
     const uri = params.textDocument.uri;
-    const state = documents.ensureParsed(uri);
+    const canonical = canonicalPathForUri(uri);
+    const state = documents.ensureParsed(uri, {
+      notify: false,
+      ...(canonical ? { canonicalPath: canonical } : {}),
+    });
     if (!state) return [];
     if (isIgnoredDocument(uri)) return [];
     const localFile = localFileFor(uri, state.document.getText(), state.parsed);
@@ -1152,37 +1770,47 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       methodDocMarkerClassPrefixes,
     );
     if (token.isCancellationRequested) return [];
-    const fresh = freshOpenDocument(uri, localFile.text);
+    const fresh = freshFileFor(uri, localFile.text, state.parsed);
     const actions = getCodeActionsForFile(
-      fresh?.project,
-      fresh?.file ?? localFile,
+      fresh.project,
+      fresh.project ? fresh.file : localFile,
       params.range.start,
       diagnostics,
       () => token.isCancellationRequested,
       methodDocMarkerClassPrefixes,
     );
     const located = workspace?.locate(uri);
-    const refactorProject = fresh?.project ?? located?.project;
-    if (!refactorProject) return actions;
-    const refactorActions = getRefactorCodeActionsForFile(
-      refactorProject,
-      fresh?.file ?? localFile,
-      params.range,
-      () => token.isCancellationRequested,
-    );
-    return [...actions, ...refactorActions];
+    const refactorProject = fresh.project ?? located?.project;
+    const refactorActions = refactorProject
+      ? getRefactorCodeActionsForFile(
+          refactorProject,
+          fresh.project ? fresh.file : localFile,
+          params.range,
+          () => token.isCancellationRequested,
+        )
+      : [];
+    const context = requestContext(uri);
+    return [...actions, ...refactorActions].map((action) => mapCodeAction(action, context));
   });
 
   connection.onDocumentHighlight(async (params, token) => {
     if (token.isCancellationRequested) return null;
     if (isIgnoredDocument(params.textDocument.uri)) return null;
-    const state = documents.ensureParsed(params.textDocument.uri);
+    const highlightCanonical = canonicalPathForUri(params.textDocument.uri);
+    const state = documents.ensureParsed(params.textDocument.uri, {
+      notify: false,
+      ...(highlightCanonical ? { canonicalPath: highlightCanonical } : {}),
+    });
     if (!state) return null;
     if (token.isCancellationRequested) return null;
     let resolveCall: Parameters<typeof getDocumentHighlights>[3];
     let foreachScopes: Parameters<typeof getDocumentHighlights>[4];
-    const fresh = freshOpenDocument(params.textDocument.uri, state.document.getText());
-    if (fresh) {
+    const fresh = freshFileFor(
+      params.textDocument.uri,
+      state.document.getText(),
+      state.parsed,
+    );
+    if (fresh.project) {
       const project = fresh.project;
       const file = fresh.file;
       resolveCall = (call: CallSite) => project.resolveCall(file, call);
@@ -1199,27 +1827,59 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onDocumentLinks(async (params, token) => {
     const uri = params.textDocument.uri;
-    // VS Code запрашивает ссылки сразу после правки. Без ожидания обновления
-    // workspace локальный fallback не найдёт пути через classPath и суффиксы.
-    if (!documents.ensureParsed(uri)) return [];
+    const canonical = canonicalPathForUri(uri);
+    if (
+      !documents.ensureParsed(uri, {
+        notify: false,
+        ...(canonical ? { canonicalPath: canonical } : {}),
+      })
+    ) {
+      return [];
+    }
     if (token.isCancellationRequested) return [];
     await workspaceReady;
     if (token.isCancellationRequested) return [];
-    await ensureMetadataFresh();
+    if (!documents.has(uri) && !workspaceBusy) await ensureMetadataFresh();
     if (token.isCancellationRequested) return [];
     if (isIgnoredDocument(uri)) return [];
-    const state = documents.ensureParsed(uri);
+    const state = documents.ensureParsed(uri, {
+      notify: false,
+      ...(canonical ? { canonicalPath: canonical } : {}),
+    });
     if (!state) return [];
     const text = state.document.getText();
-    const fresh = freshOpenDocument(uri, text);
-    if (fresh) return getDocumentLinks(fresh.file, fresh.project);
-    if (workspace?.locate(uri).project) return [];
-    return getLocalDocumentLinks(localFileFor(uri, text, state.parsed));
+    const fresh = freshFileFor(uri, text, state.parsed);
+    const context = requestContext(uri);
+    let resolved: ReturnType<typeof resolveDocumentLinks>;
+    if (fresh.project) {
+      resolved = resolveDocumentLinks(fresh.file, fresh.project);
+    } else if (workspace?.locate(uri).project) {
+      resolved = [];
+    } else {
+      resolved = resolveLocalDocumentLinks(localFileFor(uri, text, state.parsed));
+    }
+    return resolved.map(({ link, canonicalPath: targetCanonical }) => {
+      if (!link.target) return link;
+      if (targetCanonical !== undefined) {
+        return {
+          ...link,
+          target: mapper.toClientUri({ canonicalPath: targetCanonical }, context),
+        };
+      }
+      return {
+        ...link,
+        target: mapOutgoingUri(link.target, context),
+      };
+    });
   });
 
   connection.onDocumentSymbol(async (params) => {
     if (isIgnoredDocument(params.textDocument.uri)) return [];
-    const state = documents.ensureParsed(params.textDocument.uri);
+    const symbolCanonical = canonicalPathForUri(params.textDocument.uri);
+    const state = documents.ensureParsed(params.textDocument.uri, {
+      notify: false,
+      ...(symbolCanonical ? { canonicalPath: symbolCanonical } : {}),
+    });
     if (!state) return [];
     return getDocumentSymbols(state.parsed, state.document.getText());
   });
@@ -1231,26 +1891,33 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     await ensureMetadataFresh();
     if (token.isCancellationRequested) return [];
     if (!workspace) return [];
-    return getWorkspaceSymbols(
+    const symbols = getWorkspaceSymbols(
       workspace,
       params.query ?? '',
       () => token.isCancellationRequested,
     );
+    return symbols.map((symbol) => ({
+      ...symbol,
+      location: mapLocation(symbol.location, undefined),
+    }));
   });
 
   connection.languages.semanticTokens.on(async (params) => {
-    const state = documents.ensureParsed(params.textDocument.uri);
+    const semanticCanonical = canonicalPathForUri(params.textDocument.uri);
+    const state = documents.ensureParsed(params.textDocument.uri, {
+      notify: false,
+      ...(semanticCanonical ? { canonicalPath: semanticCanonical } : {}),
+    });
     if (!state) return { data: [] };
     if (isIgnoredDocument(params.textDocument.uri)) return { data: [] };
     const text = state.document.getText();
-    const localFile = localFileFor(params.textDocument.uri, text, state.parsed);
-    const fresh = freshOpenDocument(params.textDocument.uri, text);
-    if (fresh) {
+    const fresh = freshFileFor(params.textDocument.uri, text, state.parsed);
+    if (fresh.project) {
       return {
         data: computeSemanticTokens(fresh.file, fresh.project, fresh.project.getSnapshot()),
       };
     }
-    return { data: computeLocalSemanticTokens(localFile) };
+    return { data: computeLocalSemanticTokens(localFileFor(params.textDocument.uri, text, state.parsed)) };
   });
 
   connection.onExecuteCommand(() => {
@@ -1265,11 +1932,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       token,
     ): Promise<{ applied: boolean; error?: string; notice?: string }> => {
       await workspaceReady;
-      await ensureMetadataFresh();
       if (token.isCancellationRequested) {
         return { applied: false, error: 'Операция отменена' };
       }
-      if (!workspace || !params || typeof params !== 'object') {
+      if (!params || typeof params !== 'object') {
         return { applied: false, error: 'Workspace не загружен' };
       }
       const payload = params as {
@@ -1287,44 +1953,35 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       ) {
         return { applied: false, error: 'Некорректные параметры рефакторинга' };
       }
-      const range = {
-        start: payload.range.start,
-        end: payload.range.end,
-      };
-      const cancel = () => token.isCancellationRequested;
-      const state = documents.ensureParsed(payload.uri);
-      if (state) {
-        workspace.updateOpenDocument(
-          payload.uri,
-          state.document.getText(),
-          state.parsed,
-        );
-      }
-      let result: RefactorResult;
-      if (payload.kind === 'extractMethod') {
-        result = getExtractMethodEdits(
-          workspace,
-          payload.uri,
-          range,
-          payload.newName,
-          cancel,
-        );
-      } else if (payload.kind === 'introduceVariable') {
-        result = getIntroduceVariableEdits(
-          workspace,
-          payload.uri,
-          range,
-          payload.newName,
-          cancel,
-        );
-      } else {
-        result = { error: 'Неизвестный вид рефакторинга' };
-      }
+      const uri = payload.uri;
+      const range = { start: payload.range.start, end: payload.range.end };
+      const newName = payload.newName;
+      const kind = payload.kind;
+      const result = await enqueueStateTask((): RefactorResult => {
+        if (!workspace) return { error: 'Workspace не загружен' };
+        const canonical = canonicalPathForUri(uri);
+        const state = documents.ensureParsed(uri, {
+          notify: false,
+          ...(canonical ? { canonicalPath: canonical } : {}),
+        });
+        if (state) {
+          workspace.updateOpenDocumentSync(uri, state.document.getText(), state.parsed, false);
+        }
+        const cancel = () => token.isCancellationRequested;
+        if (kind === 'extractMethod') {
+          return getExtractMethodEdits(workspace, uri, range, newName, cancel);
+        }
+        if (kind === 'introduceVariable') {
+          return getIntroduceVariableEdits(workspace, uri, range, newName, cancel);
+        }
+        return { error: 'Неизвестный вид рефакторинга' };
+      });
       if ('error' in result) return { applied: false, error: result.error };
       if (token.isCancellationRequested) {
         return { applied: false, error: 'Операция отменена' };
       }
-      const applied = await connection.workspace.applyEdit(result.edit);
+      const edit = mapWorkspaceEdit(result.edit, requestContext(uri));
+      const applied = await connection.workspace.applyEdit(edit);
       if (!applied.applied) {
         return { applied: false, error: 'Не удалось применить правки' };
       }
@@ -1335,153 +1992,292 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     },
   );
 
-  const clearLintDiagnostics = (): number => {
-    const clearedUris = new Set<string>(workspaceScan.keys());
-    for (const uri of documents.uris()) clearedUris.add(uri);
-    for (const uri of clearedUris) sendDiagnostics(uri, []);
+  const clearLintDiagnosticsState = (
+    preserveUris: ReadonlySet<string> = new Set(),
+  ): number => {
+    const S = new Set<string>();
+    for (const uri of publishedDiagnostics.keys()) S.add(uri);
+    for (const entry of workspaceScan.values()) S.add(entry.uri);
+    for (const entry of suspended.values()) S.add(entry.uri);
+    for (const uri of documents.uris()) S.add(uri);
     workspaceScan.clear();
-    return clearedUris.size;
+    lastWorkspaceScan.clear();
+    suspended.clear();
+    let cleared = 0;
+    for (const uri of S) {
+      if (preserveUris.has(uri)) continue;
+      sendDiagnostics(uri, [], { forget: true });
+      cleared++;
+    }
+    return cleared;
   };
 
-  const restoreLintSnapshot = (
-    diagnosticsSnapshot: Map<string, PublishedDiagnosticsSnapshot>,
-    scanSnapshot: Map<string, Diagnostic[]>,
-  ): void => {
+  interface LintSnapshot {
+    diagnostics: Map<string, PublishedDiagnosticsSnapshot>;
+    scan: Map<string, WorkspaceScanEntry>;
+    last: Map<string, { diagnostics: Diagnostic[]; epoch: number }>;
+    suspended: Map<string, WorkspaceScanEntry>;
+    documentStates: Map<string, PublishedDocumentState>;
+    publishedGen: Map<string, number>;
+    overlayGen: Map<string, number>;
+  }
+  const snapshotLintState = (): LintSnapshot => ({
+    diagnostics: new Map(publishedDiagnostics),
+    scan: new Map(workspaceScan),
+    last: new Map(lastWorkspaceScan),
+    suspended: new Map(suspended),
+    documentStates: new Map(publishedDocumentStates),
+    publishedGen: new Map(publishedGenByCanonical),
+    overlayGen: new Map(overlayGenByCanonical),
+  });
+  const restoreLintSnapshot = (snapshot: LintSnapshot): void => {
     for (const uri of [...publishedDiagnostics.keys()]) {
-      if (!diagnosticsSnapshot.has(uri)) sendDiagnostics(uri, []);
+      if (!snapshot.diagnostics.has(uri)) sendDiagnostics(uri, [], { forget: true });
     }
-    for (const [uri, published] of diagnosticsSnapshot) {
+    for (const [uri, published] of snapshot.diagnostics) {
       sendDiagnostics(uri, published.diagnostics, {
         ...(published.text !== undefined ? { text: published.text } : {}),
       });
     }
-    workspaceScan = scanSnapshot;
+    workspaceScan = new Map(snapshot.scan);
+    lastWorkspaceScan = new Map(snapshot.last);
+    suspended = new Map(snapshot.suspended);
+    publishedDocumentStates.clear();
+    for (const [key, value] of snapshot.documentStates) publishedDocumentStates.set(key, value);
+    publishedGenByCanonical.clear();
+    for (const [key, value] of snapshot.publishedGen) publishedGenByCanonical.set(key, value);
+    overlayGenByCanonical.clear();
+    for (const [key, value] of snapshot.overlayGen) overlayGenByCanonical.set(key, value);
   };
 
-  connection.onRequest('parser3-apus/clearLintDiagnostics', (): { cleared: number } => ({
-    cleared: clearLintDiagnostics(),
-  }));
+  connection.onRequest('parser3-apus/clearLintDiagnostics', (): Promise<{ cleared: number }> =>
+    enqueueStateTask(() => ({ cleared: clearLintDiagnosticsState() })),
+  );
 
-  let lintReaders = 0;
-  let lintWriter = false;
-  let waitingLintWriters = 0;
-  const lintWriterQueue: Array<() => void> = [];
-  const lintReaderQueue: Array<() => void> = [];
-
-  const wakeNextLintOperation = (): void => {
-    if (lintWriterQueue.length > 0) {
-      lintWriterQueue.shift()!();
-      return;
-    }
-    if (waitingLintWriters === 0) {
-      for (const resolve of lintReaderQueue.splice(0)) resolve();
+  const resetPendingForKey = (key: string): void => {
+    const state = pendingStates.get(key);
+    if (!state) return;
+    if (state.timer) clearTimeout(state.timer);
+    state.timer = undefined;
+    state.pending = undefined;
+    state.seq++;
+    state.appliedSeq = state.seq;
+    if (state.status === 'scheduled' && !state.taskQueued) {
+      state.status = 'idle';
+      state.taskQueued = false;
+    } else if (state.status === 'idle') {
+      state.taskQueued = false;
     }
   };
 
-  const acquireLintReader = async (): Promise<() => void> => {
-    while (lintWriter || waitingLintWriters > 0) {
-      await new Promise<void>((resolve) => lintReaderQueue.push(resolve));
+  const diskFileFor = (
+    canonical: string,
+    uri: string,
+  ): IndexedFile | undefined => {
+    let diskText: string | undefined;
+    try {
+      diskText = fs.readFileSync(canonical, 'utf8');
+    } catch {
+      diskText = undefined;
     }
-    lintReaders++;
-    return () => {
-      lintReaders--;
-      if (lintReaders === 0) wakeNextLintOperation();
+    if (diskText === undefined) return undefined;
+    const indexed = workspace?.findFileByUri(pathToFileURL(canonical).href);
+    const parsed = indexed && indexed.text === diskText ? indexed.parse : parse(diskText, { file: canonical });
+    return {
+      ...(indexed ?? {
+        path: canonical,
+        uri: pathToFileURL(canonical).href,
+        text: diskText,
+        parse: parsed,
+        external: false,
+      }),
+      path: canonical,
+      uri,
+      text: diskText,
+      parse: parsed,
     };
   };
 
-  const acquireLintWriter = async (): Promise<() => void> => {
-    waitingLintWriters++;
-    while (lintWriter || lintReaders > 0) {
-      await new Promise<void>((resolve) => lintWriterQueue.push(resolve));
-    }
-    waitingLintWriters--;
-    lintWriter = true;
-    return () => {
-      lintWriter = false;
-      wakeNextLintOperation();
-    };
-  };
+  const collectForFile = (
+    file: IndexedFile,
+    project: ProjectIndex | undefined,
+  ): Diagnostic[] =>
+    collectDiagnostics({
+      file,
+      ...(project ? { project } : {}),
+      rules: project ? diagnosticRules : localDiagnosticRules(),
+      methodDocMarkerClassPrefixes,
+    });
 
   connection.onRequest(
     'parser3-apus/lintFile',
     async (params: unknown): Promise<WorkspaceLintFileResult | null> => {
-      await workspaceReady;
-      if (!workspace || !params || typeof params !== 'object') return null;
+      if (!params || typeof params !== 'object') return null;
       const uri = (params as { uri?: unknown }).uri;
       if (typeof uri !== 'string') return null;
-      const releaseLint = await acquireLintWriter();
-      try {
+      return enqueueStateTask(async () => {
         if (!workspace) return null;
-        await documentWork.settleLatest(documents, uri, () => workspaceReady);
-        await ensureMetadataFresh();
-        const { state } = await documentWork.settleLatest(documents, uri, () => workspaceReady);
-        const located = workspace.locate(uri);
-        const indexedFile = located.file;
-        const project = located.project;
-        const fsPath = uriToWorkspacePath(uri);
-        let file: IndexedFile | undefined;
-        let relativePath = uri;
-        if (state) {
-          const filePath = indexedFile?.path ?? fsPath ?? uri;
-          file = {
-            path: filePath,
-            uri,
-            text: state.document.getText(),
-            parse: state.parsed,
-            external: false,
-          };
-          if (project) {
-            const relPath = project.relativePathInside(filePath);
-            if (relPath) relativePath = relPath;
-          }
-        } else if (indexedFile && project && fsPath) {
-          let diskText: string | undefined;
-          try {
-            diskText = fs.readFileSync(fsPath, 'utf8');
-          } catch {
-            diskText = undefined;
-          }
-          if (diskText !== undefined) {
-            file =
-              diskText === indexedFile.text
-                ? indexedFile
-                : {
-                    path: indexedFile.path,
-                    uri,
-                    text: diskText,
-                    parse: parse(diskText, { file: indexedFile.path }),
-                    external: false,
-                  };
-            relativePath = project.relativePathInside(indexedFile.path) ?? uri;
-          }
+        if (metadataDirty) {
+          await workspace.refreshMetadataAsync(() => shuttingDown);
+          if (workspaceMutationVersion > 0) metadataDirty = false;
         }
-        clearLintDiagnostics();
-        if (!file) return null;
-        const diagnostics = collectDiagnostics({
-          file,
-          ...(project ? { project } : {}),
-          rules: diagnosticRules,
-          methodDocMarkerClassPrefixes,
+        const fsPath = uriToWorkspacePath(uri);
+        if (!fsPath) {
+          resetPendingForKey(uri);
+          publishedGenByCanonical.set(uri, docGenCounter);
+          overlayGenByCanonical.set(uri, docGenCounter);
+          const state = documents.ensureParsed(uri, {
+            notify: false,
+            ...(canonicalPathForUri(uri) ? { canonicalPath: canonicalPathForUri(uri)! } : {}),
+          });
+          clearLintDiagnosticsState(new Set([uri]));
+          if (!state) return null;
+          const text = state.document.getText();
+          const file = localFileFor(uri, text, state.parsed);
+          const diagnostics = collectForFile(file, undefined);
+          sendDiagnostics(uri, diagnostics, { text });
+          publishedDocumentStates.set(uri, {
+            aliases: [uri],
+            versionByUri: { [uri]: 0 },
+            closed: false,
+            docGen: docGenCounter,
+            sourceUri: uri,
+            textsByUri: { [uri]: text },
+          });
+          return { uri, relativePath: uri, diagnostics };
+        }
+        const canonical = pendingKey(uri);
+        const project = workspace.findProjectForPath(canonical);
+        const requestState = documents.ensureParsed(uri, {
+          notify: false,
+          canonicalPath: canonical,
         });
-        sendDiagnostics(uri, diagnostics);
-        workspaceScan = new Map([[uri, diagnostics]]);
-        return { uri, relativePath, diagnostics };
-      } finally {
-        releaseLint();
-      }
+        const openAliases = mapper.openUrisFor(canonical);
+        const requestOpen = requestState !== undefined;
+        for (const alias of openAliases) {
+          documents.ensureParsed(alias, { notify: false, canonicalPath: canonical });
+        }
+        const primaryOpen = mapper.primaryOpenUriFor(canonical);
+        if (primaryOpen) {
+          const state = documents.ensureParsed(primaryOpen, {
+            notify: false,
+            canonicalPath: canonical,
+          });
+          if (state) {
+            workspace.updateOpenDocumentSync(
+              primaryOpen,
+              state.document.getText(),
+              state.parsed,
+              false,
+            );
+          }
+        } else {
+          workspace.removeOpenDocumentOverrideSync(pathToFileURL(canonical).href);
+        }
+        const currentGen = currentDocGenByCanonical.get(canonical) ?? docGenCounter;
+        resetPendingForKey(canonical);
+        publishedGenByCanonical.set(canonical, currentGen);
+        overlayGenByCanonical.set(canonical, currentGen);
+        const preserve = new Set<string>(openAliases);
+        if (requestOpen) preserve.add(uri);
+        clearLintDiagnosticsState(preserve);
+        const relativePath = project?.relativePathInside(canonical) ?? uri;
+        const publishOpenAliases = (): void => {
+          const nextTexts: Record<string, string> = {};
+          for (const alias of openAliases) {
+            const state = documents.ensureParsed(alias, {
+              notify: false,
+              canonicalPath: canonical,
+            });
+            if (!state) continue;
+            const text = state.document.getText();
+            nextTexts[alias] = text;
+            const indexed = workspace!.findFileByUri(pathToFileURL(canonical).href);
+            const file: IndexedFile = {
+              ...(indexed ?? {
+                path: canonical,
+                uri: pathToFileURL(canonical).href,
+                text,
+                parse: state.parsed,
+                external: false,
+              }),
+              path: canonical,
+              uri: alias,
+              text,
+              parse: state.parsed,
+            };
+            sendDiagnostics(alias, collectForFile(file, project), { text });
+          }
+          publishedDocumentStates.set(canonical, {
+            aliases: [...openAliases],
+            versionByUri: Object.fromEntries(openAliases.map((alias) => [alias, 0])),
+            closed: openAliases.length === 0,
+            docGen: currentGen,
+            sourceUri: uri,
+            textsByUri: nextTexts,
+          });
+        };
+        if (requestOpen && requestState) {
+          const text = requestState.document.getText();
+          const indexed = workspace.findFileByUri(pathToFileURL(canonical).href);
+          const file: IndexedFile = {
+            ...(indexed ?? {
+              path: canonical,
+              uri: pathToFileURL(canonical).href,
+              text,
+              parse: requestState.parsed,
+              external: false,
+            }),
+            path: canonical,
+            uri,
+            text,
+            parse: requestState.parsed,
+          };
+          const diagnostics = collectForFile(file, project);
+          publishOpenAliases();
+          return { uri, relativePath, diagnostics };
+        }
+        if (openAliases.length > 0) {
+          const disk = diskFileFor(canonical, mapper.primaryUriFor(canonical));
+          publishOpenAliases();
+          if (!disk) return null;
+          return {
+            uri: mapper.primaryUriFor(canonical),
+            relativePath,
+            diagnostics: collectForFile(disk, project),
+          };
+        }
+        const resultUri = mapper.primaryUriFor(canonical);
+        if (!workspace.findFileByUri(pathToFileURL(canonical).href)) return null;
+        const disk = diskFileFor(canonical, resultUri);
+        if (!disk) return null;
+        const diagnostics = collectForFile(disk, project);
+        sendDiagnostics(resultUri, diagnostics, { text: disk.text });
+        workspaceScan.set(canonical, { uri: resultUri, diagnostics });
+        lastWorkspaceScan.set(canonical, { diagnostics, epoch: diagnosticsEpoch });
+        publishedDocumentStates.set(canonical, {
+          aliases: [],
+          versionByUri: {},
+          closed: true,
+          docGen: currentGen,
+          sourceUri: uri,
+          textsByUri: {},
+        });
+        return { uri: resultUri, relativePath, diagnostics };
+      });
     },
   );
 
-  const lintWorkspaceFlight = new WorkspaceLintSingleFlight();
-
+  let lintWorkspaceActive = false;
+  const openedDuringScan = new Set<string>();
   connection.onRequest(
     'parser3-apus/lintWorkspace',
-    async (_params: unknown, token): Promise<WorkspaceLintResult> =>
-      lintWorkspaceFlight.runIfIdle(async () => {
-        await workspaceReady;
-        const releaseLint = await acquireLintReader();
-        try {
-          await ensureMetadataFresh();
+    async (_params: unknown, token): Promise<WorkspaceLintResult> => {
+      if (lintWorkspaceActive) return cancelledWorkspaceLintResult();
+      lintWorkspaceActive = true;
+      openedDuringScan.clear();
+      try {
+        return await enqueueStateTask(async (): Promise<WorkspaceLintResult> => {
           if (!workspace) {
             return {
               cancelled: false,
@@ -1489,42 +2285,405 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
               summary: emptyWorkspaceLintSummary(),
             };
           }
-          for (const uri of documents.uris()) documents.ensureParsed(uri);
-          const snapshotDiagnostics = new Map(publishedDiagnostics);
-          const snapshotScan = new Map(workspaceScan);
+          if (metadataDirty) {
+            await workspace.refreshMetadataAsync(() => shuttingDown);
+            metadataDirty = false;
+          }
+          const scanEpoch = diagnosticsEpoch;
+          const snapshot = snapshotLintState();
+          const openAtStart = new Set<string>();
+          for (const uri of documents.uris()) {
+            const fsPath = uriToWorkspacePath(uri);
+            openAtStart.add(fsPath ? pendingKey(uri) : uri);
+          }
+          const frozenRootByCanonical = new Map<string, string>();
+          const frozenPrimaryByCanonical = new Map<string, string>();
+          const metaByCanonical = new Map<
+            string,
+            WorkspaceLintFileMeta & { targetIndex: number }
+          >();
+          const reversePrimary = new Map<string, string>();
+          let targetIndex = 0;
+          for (const project of workspace.getProjects()) {
+            frozenRootByCanonical.set(
+              project.root,
+              mapper.rootFor(project.root)?.clientRootPath ?? project.root,
+            );
+            for (const file of project.getFiles()) {
+              const relativePath = project.relativePathInside(file.path);
+              if (!relativePath) continue;
+              if (!isWorkspaceLintFile(project, file)) continue;
+              const primary = mapper.primaryUriFor(file.path);
+              frozenPrimaryByCanonical.set(file.path, primary);
+              reversePrimary.set(primary, file.path);
+              metaByCanonical.set(file.path, {
+                canonicalPath: file.path,
+                canonicalRoot: project.root,
+                project,
+                file,
+                folderIndex: workspace.getProjects().indexOf(project),
+                relativePath,
+                targetIndex: targetIndex++,
+              });
+            }
+          }
+          const deferredByCanonical = new Map<
+            string,
+            WorkspaceLintFileMeta & { targetIndex: number }
+          >();
+          const provisionalByCanonical = new Map<
+            string,
+            { uri: string; diagnostics: Diagnostic[] }
+          >();
+          let lastProgress: WorkspaceLintProgress | undefined;
+          const mapLintFileResult = (
+            fileResult: WorkspaceLintFileResult,
+            meta: WorkspaceLintFileMeta,
+          ): WorkspaceLintFileResult => ({
+            ...fileResult,
+            uri:
+              frozenPrimaryByCanonical.get(meta.canonicalPath) ??
+              mapper.primaryUriFor(meta.canonicalPath),
+          });
           const result = await lintWorkspace(
             workspace,
             diagnosticRules,
             () => token.isCancellationRequested,
             {
+              mapFolderRoot: (root) =>
+                frozenRootByCanonical.get(root) ?? root,
+              mapFileResult: mapLintFileResult,
+              deferFile: (meta) => {
+                const uri = pathToFileURL(meta.canonicalPath).href;
+                return (
+                  openAtStart.has(meta.canonicalPath) ||
+                  mapper.openUrisFor(meta.canonicalPath).length > 0 ||
+                  documents.has(uri) ||
+                  meta.project.hasOpenDocumentOverride(uri)
+                );
+              },
               onFileChecked: (file) => {
+                const canonical = reversePrimary.get(file.uri);
+                if (canonical) {
+                  provisionalByCanonical.set(canonical, {
+                    uri: file.uri,
+                    diagnostics: file.diagnostics,
+                  });
+                }
                 sendDiagnostics(file.uri, file.diagnostics);
               },
               onProgress: (progress) => {
-                void connection.sendNotification(WORKSPACE_LINT_PROGRESS_NOTIFICATION, progress);
+                lastProgress = progress;
+                void connection.sendNotification(
+                  WORKSPACE_LINT_PROGRESS_NOTIFICATION,
+                  progress,
+                );
               },
               methodDocMarkerClassPrefixes,
             },
           );
-          if (result.cancelled) {
-            restoreLintSnapshot(snapshotDiagnostics, snapshotScan);
-            return result;
+          if (result.cancelled || scanEpoch !== diagnosticsEpoch) {
+            restoreLintSnapshot(snapshot);
+            await connection.sendNotification(WORKSPACE_LINT_PROGRESS_NOTIFICATION, {
+              folders: lastProgress?.folders ?? [],
+              summary: lastProgress?.summary ?? emptyWorkspaceLintSummary(),
+              totalFiles: result.totalFiles,
+              final: true,
+            } satisfies WorkspaceLintProgress);
+            return cancelledWorkspaceLintResult();
           }
-          const next = new Map<string, Diagnostic[]>();
-          for (const folder of result.folders) {
-            for (const file of folder.files) {
-              next.set(file.uri, file.diagnostics);
+          for (const deferred of result.deferred) {
+            deferredByCanonical.set(deferred.meta.canonicalPath, {
+              ...deferred.meta,
+              targetIndex: deferred.targetIndex,
+            });
+          }
+          interface FinalEntry {
+            targetIndex: number;
+            folderIndex: number;
+            relativePath: string;
+            result: WorkspaceLintFileResult;
+          }
+          const entries: FinalEntry[] = [];
+          const finalScan = new Map<string, WorkspaceScanEntry>();
+          const finalClosed = new Map<string, { diagnostics: Diagnostic[]; epoch: number }>();
+          const publishAliasesForOpen = (
+            canonical: string,
+            meta: WorkspaceLintFileMeta,
+            existing?: WorkspaceLintFileResult,
+          ): WorkspaceLintFileResult => {
+            const aliases = mapper.openUrisFor(canonical);
+            const primaryOpen = mapper.primaryOpenUriFor(canonical);
+            const provisional = provisionalByCanonical.get(canonical);
+            if (provisional) {
+              sendDiagnostics(provisional.uri, [], { forget: true });
+            }
+            const previousUris = new Set<string>();
+            const previousState = publishedDocumentStates.get(canonical);
+            if (previousState) {
+              for (const uri of previousState.aliases) previousUris.add(uri);
+              for (const uri of Object.keys(previousState.textsByUri)) previousUris.add(uri);
+            }
+            for (const uri of [...publishedDiagnostics.keys()]) {
+              const decoded = uri.startsWith('file:') ? canonicalPathFromFileUri(uri) : null;
+              if (
+                decoded &&
+                platformCodec.normalizeForCompare(decoded) ===
+                  platformCodec.normalizeForCompare(canonical)
+              ) {
+                previousUris.add(uri);
+              }
+            }
+            for (const uri of previousUris) {
+              if (!aliases.includes(uri)) sendDiagnostics(uri, [], { forget: true });
+            }
+            let primaryDiagnostics: Diagnostic[] = existing?.diagnostics ?? [];
+            const nextTexts: Record<string, string> = {};
+            if (primaryOpen) {
+              const primaryState = documents.ensureParsed(primaryOpen, {
+                notify: false,
+                canonicalPath: canonical,
+              });
+              if (primaryState) {
+                workspace!.updateOpenDocumentSync(
+                  primaryOpen,
+                  primaryState.document.getText(),
+                  primaryState.parsed,
+                  false,
+                );
+              }
+            }
+            for (const alias of aliases) {
+              const state = documents.ensureParsed(alias, {
+                notify: false,
+                canonicalPath: canonical,
+              });
+              if (!state) continue;
+              const text = state.document.getText();
+              nextTexts[alias] = text;
+              if (alias === primaryOpen) {
+                const indexed = workspace!.findFileByUri(pathToFileURL(canonical).href);
+                const file: IndexedFile = {
+                  ...(indexed ?? meta.file),
+                  path: canonical,
+                  uri: alias,
+                  text,
+                  parse: state.parsed,
+                };
+                primaryDiagnostics = collectForFile(file, meta.project);
+                sendDiagnostics(alias, primaryDiagnostics, { text });
+              } else {
+                const indexed = workspace!.findFileByUri(pathToFileURL(canonical).href);
+                const file: IndexedFile = {
+                  ...(indexed ?? meta.file),
+                  path: canonical,
+                  uri: alias,
+                  text,
+                  parse: state.parsed,
+                };
+                sendDiagnostics(alias, collectForFile(file, meta.project), { text });
+              }
+            }
+            workspaceScan.delete(canonical);
+            suspended.delete(canonical);
+            const gen = currentDocGenByCanonical.get(canonical) ?? docGenCounter;
+            publishedGenByCanonical.set(canonical, gen);
+            overlayGenByCanonical.set(canonical, gen);
+            publishedDocumentStates.set(canonical, {
+              aliases: [...aliases],
+              versionByUri: Object.fromEntries(aliases.map((alias) => [alias, 0])),
+              closed: false,
+              docGen: gen,
+              sourceUri: primaryOpen ?? canonical,
+              textsByUri: nextTexts,
+            });
+            return mapLintFileResult(
+              {
+                uri: mapper.primaryUriFor(canonical),
+                relativePath: meta.relativePath,
+                diagnostics: primaryDiagnostics,
+              },
+              meta,
+            );
+          };
+          const finalizeClosed = (
+            canonical: string,
+            meta: WorkspaceLintFileMeta,
+            current?: WorkspaceLintFileResult,
+            wasOpen = false,
+          ): WorkspaceLintFileResult | undefined => {
+            const provisional = provisionalByCanonical.get(canonical);
+            if (!wasOpen && current && provisional) {
+              const primary = frozenPrimaryByCanonical.get(canonical) ?? mapper.primaryUriFor(canonical);
+              workspace!.removeOpenDocumentOverrideSync(pathToFileURL(canonical).href);
+              suspended.delete(canonical);
+              workspaceScan.set(canonical, { uri: primary, diagnostics: current.diagnostics });
+              finalScan.set(canonical, { uri: primary, diagnostics: current.diagnostics });
+              finalClosed.set(canonical, { diagnostics: current.diagnostics, epoch: scanEpoch });
+              const gen = currentDocGenByCanonical.get(canonical) ?? docGenCounter;
+              publishedGenByCanonical.set(canonical, gen);
+              overlayGenByCanonical.set(canonical, gen);
+              publishedDocumentStates.set(canonical, {
+                aliases: [],
+                versionByUri: {},
+                closed: true,
+                docGen: gen,
+                sourceUri: current.uri,
+                textsByUri: {},
+              });
+              if (current.uri === primary) return current;
+              return mapLintFileResult({ ...current, uri: primary }, meta);
+            }
+            const primary = mapper.primaryUriFor(canonical);
+            const previousUris = new Set<string>();
+            if (provisional) previousUris.add(provisional.uri);
+            const previousState = publishedDocumentStates.get(canonical);
+            if (previousState) {
+              for (const uri of Object.keys(previousState.textsByUri)) previousUris.add(uri);
+            }
+            for (const uri of [...publishedDiagnostics.keys()]) {
+              const decoded = uri.startsWith('file:') ? canonicalPathFromFileUri(uri) : null;
+              if (decoded && platformCodec.normalizeForCompare(decoded) === platformCodec.normalizeForCompare(canonical)) {
+                previousUris.add(uri);
+              }
+            }
+            const disk = diskFileFor(canonical, primary);
+            if (!disk) {
+              workspace!.removeOpenDocumentOverrideSync(pathToFileURL(canonical).href);
+              for (const uri of previousUris) {
+                if (uri !== primary) sendDiagnostics(uri, [], { forget: true });
+              }
+              sendDiagnostics(primary, [], { forget: true });
+              workspaceScan.delete(canonical);
+              return undefined;
+            }
+            for (const uri of previousUris) {
+              if (uri !== primary) sendDiagnostics(uri, [], { forget: true });
+            }
+            const diagnostics = collectForFile(disk, meta.project);
+            workspace!.removeOpenDocumentOverrideSync(pathToFileURL(canonical).href);
+            suspended.delete(canonical);
+            sendDiagnostics(primary, diagnostics, { text: disk.text });
+            workspaceScan.set(canonical, { uri: primary, diagnostics });
+            finalScan.set(canonical, { uri: primary, diagnostics });
+            finalClosed.set(canonical, { diagnostics, epoch: scanEpoch });
+            const gen = currentDocGenByCanonical.get(canonical) ?? docGenCounter;
+            publishedGenByCanonical.set(canonical, gen);
+            overlayGenByCanonical.set(canonical, gen);
+            publishedDocumentStates.set(canonical, {
+              aliases: [],
+              versionByUri: {},
+              closed: true,
+              docGen: gen,
+              sourceUri: primary,
+              textsByUri: {},
+            });
+            return mapLintFileResult(
+              { uri: primary, relativePath: meta.relativePath, diagnostics },
+              meta,
+            );
+          };
+          for (let folderIndex = 0; folderIndex < result.folders.length; folderIndex++) {
+            const folder = result.folders[folderIndex]!;
+            for (const fileResult of folder.files) {
+              const canonical =
+                reversePrimary.get(fileResult.uri) ??
+                canonicalPathFromFileUri(fileResult.uri) ??
+                fileResult.uri;
+              const meta =
+                metaByCanonical.get(canonical) ?? {
+                  canonicalPath: canonical,
+                  canonicalRoot: canonical,
+                  project: workspace.findProjectForPath(canonical)!,
+                  file: workspace.findFileByUri(fileResult.uri)!,
+                  folderIndex,
+                  relativePath: fileResult.relativePath,
+                  targetIndex: entries.length,
+                };
+              const openAliases = mapper.openUrisFor(canonical);
+              const wasOpen =
+                openAtStart.has(canonical) || openedDuringScan.has(canonical);
+              const finalResult =
+                openAliases.length > 0
+                  ? publishAliasesForOpen(canonical, meta, fileResult)
+                  : finalizeClosed(canonical, meta, fileResult, wasOpen);
+              if (finalResult) {
+                entries.push({
+                  targetIndex: meta.targetIndex,
+                  folderIndex: meta.folderIndex,
+                  relativePath: meta.relativePath,
+                  result: finalResult,
+                });
+              }
             }
           }
-          for (const uri of workspaceScan.keys()) {
-            if (!next.has(uri)) sendDiagnostics(uri, []);
+          for (const [canonical, meta] of deferredByCanonical) {
+            const openAliases = mapper.openUrisFor(canonical);
+            const finalResult =
+              openAliases.length > 0
+                ? publishAliasesForOpen(canonical, meta)
+                : finalizeClosed(canonical, meta, undefined, true);
+            if (finalResult) {
+              entries.push({
+                targetIndex: meta.targetIndex,
+                folderIndex: meta.folderIndex,
+                relativePath: meta.relativePath,
+                result: finalResult,
+              });
+            }
           }
-          workspaceScan = next;
-          return result;
-        } finally {
-          releaseLint();
-        }
-      }),
+          for (const [canonical, entry] of [...workspaceScan]) {
+            if (finalScan.has(canonical)) continue;
+            if (mapper.openUrisFor(canonical).length > 0) {
+              workspaceScan.delete(canonical);
+              continue;
+            }
+            if (!finalClosed.has(canonical)) {
+              sendDiagnostics(entry.uri, [], { forget: true });
+              workspaceScan.delete(canonical);
+            }
+          }
+          workspaceScan = finalScan;
+          for (const [canonical, last] of finalClosed) {
+            lastWorkspaceScan.set(canonical, last);
+          }
+          entries.sort((left, right) => left.targetIndex - right.targetIndex);
+          const finalFolders: WorkspaceLintFolderResult[] = result.folders.map((folder) => ({
+            root: folder.root,
+            files: [],
+          }));
+          const summary = emptyWorkspaceLintSummary();
+          for (const entry of entries) {
+            const folder = finalFolders[entry.folderIndex];
+            if (!folder) continue;
+            folder.files.push(entry.result);
+            summary.checkedFiles++;
+            if (entry.result.diagnostics.length > 0) {
+              summary.problemFiles++;
+              for (const diagnostic of entry.result.diagnostics) {
+                summary.problems++;
+                if (diagnostic.severity === 1) summary.errors++;
+                else if (diagnostic.severity === 3) summary.informations++;
+                else summary.warnings++;
+              }
+            }
+          }
+          const finalProgress: WorkspaceLintProgress = {
+            folders: finalFolders,
+            summary,
+            totalFiles: result.totalFiles,
+            final: true,
+          };
+          await connection.sendNotification(
+            WORKSPACE_LINT_PROGRESS_NOTIFICATION,
+            finalProgress,
+          );
+          return { cancelled: false, folders: finalFolders, summary };
+        });
+      } finally {
+        lintWorkspaceActive = false;
+      }
+    },
   );
 
   await connection.listen();

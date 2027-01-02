@@ -2,11 +2,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from '@parser3-apus/parser';
 import {
   computeLocalSemanticTokens,
   getLocalDocumentLinks,
+  resolveLocalDocumentLinks,
 } from '../packages/server/src';
 
 const tmpDirs: string[] = [];
@@ -110,5 +111,49 @@ describe('local document fallbacks', () => {
         dir,
       ),
     ).toEqual([expect.objectContaining({ target: pathToFileURL(targetPath).href })]);
+  });
+
+  it('returns canonicalPath for structured local links with one realpath per target', () => {
+    const dir = tmpDir();
+    const realDir = path.join(dir, 'real');
+    const linkDir = path.join(dir, 'lib');
+    fs.mkdirSync(realDir, { recursive: true });
+    const targetPath = path.join(realDir, 'target.p');
+    fs.writeFileSync(targetPath, '@CLASS\nTarget\n');
+    fs.symlinkSync(realDir, linkDir, 'dir');
+    const mainPath = path.join(dir, 'main.p');
+    const code = '@USE\nlib/target.p\n@CLASS\nMain\n';
+    fs.writeFileSync(mainPath, code);
+    const file = {
+      path: mainPath,
+      uri: pathToFileURL(mainPath).href,
+      text: code,
+      parse: parse(code, { file: mainPath }),
+      external: false,
+    };
+    const lexicalTarget = pathToFileURL(path.join(linkDir, 'target.p')).href;
+    expect(getLocalDocumentLinks(file)).toEqual([
+      expect.objectContaining({ target: lexicalTarget }),
+    ]);
+    const originalNative = fs.realpathSync.native;
+    let nativeCalls = 0;
+    const nativeSpy = vi
+      .spyOn(fs.realpathSync, 'native')
+      .mockImplementation((...args: Parameters<typeof fs.realpathSync.native>) => {
+        nativeCalls++;
+        return originalNative(...args);
+      });
+    try {
+      const resolved = resolveLocalDocumentLinks(file);
+      expect(nativeCalls).toBe(1);
+      expect(resolved).toEqual([
+        {
+          link: expect.objectContaining({ target: lexicalTarget }),
+          canonicalPath: fs.realpathSync(targetPath),
+        },
+      ]);
+    } finally {
+      nativeSpy.mockRestore();
+    }
   });
 });

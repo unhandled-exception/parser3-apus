@@ -429,7 +429,22 @@ export function canonicalPath(filePath: string): string {
   try {
     return fs.realpathSync.native(resolved);
   } catch {
-    return resolved;
+    // Отсутствующий файл наследует canonical-идентичность глубочайшего
+    // существующего предка, чтобы новый файл под symlink-корнем сохранял
+    // идентичность до и после сохранения.
+  }
+  let current = resolved;
+  const tail: string[] = [];
+  for (;;) {
+    const parent = path.dirname(current);
+    if (parent === current) return resolved;
+    tail.unshift(path.basename(current));
+    current = parent;
+    try {
+      return path.join(fs.realpathSync.native(current), ...tail);
+    } catch {
+      // Поднимаемся выше, пока не найдём существующего предка.
+    }
   }
 }
 
@@ -3432,7 +3447,7 @@ export class ProjectIndex {
   ): OrmFieldDeclaration | undefined {
     return this.ormFields.find(
       (declaration) =>
-        declaration.file === file &&
+        declaration.file.path === file.path &&
         offset >= declaration.range.start &&
         offset <= declaration.range.end,
     );
@@ -3986,7 +4001,7 @@ export class ProjectIndex {
     offset: number,
   ): { binding: ChainModuleBinding; part: 'path' | 'class' | 'name' } | undefined {
     for (const binding of this.getModuleBindings()) {
-      if (binding.file !== file) continue;
+      if (binding.file.path !== file.path) continue;
       const classDef = binding.classDef;
       if (classDef) {
         if (
@@ -4129,6 +4144,19 @@ export class ProjectIndex {
 
   updateOpenDocument(uri: string, text: string, parsed: ParseResult): void {
     runStepsSync(this.updateOpenDocumentSteps(uri, text, parsed));
+  }
+
+  updateOpenDocumentSync(
+    uri: string,
+    text: string,
+    parsed: ParseResult,
+    rebuildMetadata = false,
+  ): void {
+    runStepsSync(this.updateOpenDocumentSteps(uri, text, parsed, rebuildMetadata));
+  }
+
+  removeOpenDocumentOverrideSync(uri: string): void {
+    runStepsSync(this.removeOpenDocumentOverrideSteps(uri));
   }
 
   async updateOpenDocumentAsync(
@@ -5048,7 +5076,7 @@ export class ProjectIndex {
   ): TemplateContextKey | undefined {
     for (const site of this.templateRenderSites) {
       for (const key of site.keys) {
-        if (key.file !== file) continue;
+        if (key.file.path !== file.path) continue;
         if (offset >= key.hitRange.start && offset <= key.hitRange.end) return key;
       }
     }
@@ -5061,7 +5089,7 @@ export class ProjectIndex {
   ): TemplateContextKey | undefined {
     for (const site of this.templateRenderSites) {
       for (const key of site.keys) {
-        if (key.file !== file) continue;
+        if (key.file.path !== file.path) continue;
         if (key.range.start === range.start && key.range.end === range.end) return key;
       }
     }
@@ -8318,6 +8346,43 @@ export class WorkspaceManager {
     }
     if (!project) return;
     project.updateOpenDocument(uri, text, parsed);
+    this.refreshAllFiles();
+  }
+
+  updateOpenDocumentSync(
+    uri: string,
+    text: string,
+    parsed: ParseResult,
+    rebuildMetadata = false,
+  ): void {
+    const filePath = canonicalUriPath(uri);
+    if (!filePath) return;
+    const project = this.findProjectForPath(filePath) ?? this.projects[0];
+    if (!project) return;
+    project.updateOpenDocumentSync(uri, text, parsed, rebuildMetadata);
+    this.refreshAllFiles();
+  }
+
+  removeOpenDocumentOverrideSync(uri: string): void {
+    const filePath = canonicalUriPath(uri);
+    if (!filePath) return;
+    const project =
+      this.findProjectForPath(filePath) ??
+      this.projects.find(
+        (candidate) =>
+          candidate.getFile(filePath) !== undefined || candidate.hasOpenDocumentOverride(uri),
+      );
+    if (!project) return;
+    for (const candidate of this.projects) {
+      if (
+        candidate !== project &&
+        candidate.getFile(filePath) === undefined &&
+        !candidate.hasOpenDocumentOverride(uri)
+      ) {
+        continue;
+      }
+      candidate.removeOpenDocumentOverrideSync(uri);
+    }
     this.refreshAllFiles();
   }
 

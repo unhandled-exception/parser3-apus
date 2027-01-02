@@ -2409,19 +2409,7 @@ describe('lintFile after didChange hot path', () => {
     const project = workspace.getProjects()[0]!;
     expect(project.getOrmFieldDeclarations().length).toBe(2100);
     const uri = pathToFileURL(targetPath).href;
-    const documentWork = new PendingDocumentWork();
-    const updates: Promise<void>[] = [];
-    const documents = new DocumentManager((docUri, text, parsed) => {
-      const update = workspace.updateOpenDocumentAsync(
-        docUri,
-        text,
-        parsed,
-        () => false,
-        false,
-      );
-      updates.push(update);
-      documentWork.track(update);
-    }, 40);
+    const documents = new DocumentManager({ notify: false });
     try {
       const rebuildsBefore = project.getStats().metadataRebuilds;
       documents.open(uri, cleanText, 1);
@@ -2431,19 +2419,13 @@ describe('lintFile after didChange hot path', () => {
       );
       documents.change(uri, [{ text: changedText }], 2);
       const ensureParsed = vi.spyOn(documents, 'ensureParsed');
-      const stableReady = Promise.resolve();
-      const settled = await documentWork.settleLatest(
-        documents,
-        uri,
-        () => stableReady,
-      );
-      const state = settled.state!;
+      const state = documents.ensureParsed(uri, {
+        notify: false,
+        canonicalPath: targetPath,
+      })!;
       expect(state.document.getText()).toBe(changedText);
-      expect(settled.iterations).toBe(1);
-      expect(ensureParsed).toHaveBeenCalledTimes(2);
-      expect(updates).toHaveLength(1);
-      expect(project.getStats().metadataRebuilds).toBe(rebuildsBefore);
-      await Promise.all(updates);
+      expect(ensureParsed).toHaveBeenCalledTimes(1);
+      workspace.updateOpenDocumentSync(uri, changedText, state.parsed, false);
       expect(project.getStats().metadataRebuilds).toBe(rebuildsBefore);
       const indexed = workspace.findFileByUri(uri)!;
       expect(indexed.text).toBe(changedText);
@@ -2455,17 +2437,13 @@ describe('lintFile after didChange hot path', () => {
       expect(
         diagnostics.some((diagnostic) => diagnostic.code === 'unterminated-group'),
       ).toBe(true);
-      const second = await documentWork.settleLatest(
-        documents,
-        uri,
-        () => stableReady,
-      );
-      expect(second.iterations).toBe(1);
-      expect(second.state!.parsed).toBe(state.parsed);
-      expect(ensureParsed).toHaveBeenCalledTimes(4);
-      expect(updates).toHaveLength(1);
-      expect(documentWork.stats.waitCalls).toBe(2);
-      expect(documentWork.stats.waitIterations).toBe(2);
+      const second = documents.ensureParsed(uri, {
+        notify: false,
+        canonicalPath: targetPath,
+      })!;
+      expect(second.parsed).toBe(state.parsed);
+      expect(ensureParsed).toHaveBeenCalledTimes(2);
+      expect(project.getStats().metadataRebuilds).toBe(rebuildsBefore);
       ensureParsed.mockRestore();
     } finally {
       documents.dispose();

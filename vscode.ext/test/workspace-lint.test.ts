@@ -45,6 +45,7 @@ describe('extension workspace lint formatting', () => {
       folders: [],
       summary: summary({ checkedFiles: 2, problemFiles: 1, problems: 3, warnings: 3 }),
       totalFiles: 5,
+      final: false,
     };
     expect(formatWorkspaceLintProgress(update)).toBe('Проверено 2 из 5, проблем 3');
     expect(formatWorkspaceLintCancelled(update)).toBe(
@@ -105,6 +106,7 @@ describe('extension workspace lint formatting', () => {
       ],
       summary: summary({ checkedFiles: 2, problemFiles: 1, problems: 2 }),
       totalFiles: 4,
+      final: false,
     };
 
     expect(appendWorkspaceLintProgressLines(stream, firstUpdate)).toEqual([
@@ -130,6 +132,7 @@ describe('extension workspace lint formatting', () => {
       ],
       summary: summary({ checkedFiles: 3, problemFiles: 2, problems: 3 }),
       totalFiles: 4,
+      final: false,
     };
     expect(appendWorkspaceLintProgressLines(stream, secondUpdate)).toEqual([
       '> /root/b',

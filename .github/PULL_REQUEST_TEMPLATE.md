@@ -10,6 +10,7 @@
 
 - [ ] Локально: `./docker/build.sh` (linux/arm64)
 - [ ] CI linux/amd64 зелёный
+<!-- Для сабтикетов эпика #786 PR открывается в feature/786-vscode-epic; CI и platforms запускает финальный PR эпика в apus-dev (ADR 0027). -->
 - [ ] `code-simplifier` выполнен по diff PR до `code-review`; изменения закоммичены в этот же PR
 - [ ] `code-review` выполнен (Standards + Spec, включая проверку текстов `ru-text`/`ru-check`: изменённые тексты, сообщения коммитов и текст PR); замечания исправлены; LGTM
 - [ ] Acceptance criteria из issue выполнены

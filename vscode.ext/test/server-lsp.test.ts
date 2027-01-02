@@ -148,6 +148,16 @@ class LspClient {
     this.child.stdin.write(`Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`);
   }
 
+  notifyMany(messages: Array<[string, unknown]>): void {
+    const chunk = messages
+      .map(([method, params]) => {
+        const payload = JSON.stringify({ jsonrpc: '2.0', method, params });
+        return `Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`;
+      })
+      .join('');
+    this.child.stdin.write(chunk);
+  }
+
   private async waitForMessage<T>(
     find: () => T | undefined,
     label: string,
@@ -2389,6 +2399,23 @@ describe('LSP server over stdio', () => {
         position: { line: 4, character: 8 },
       });
       expect(hover.result.contents.value).toContain('Вид: ORM-поле');
+      const changedText = `${text}# changed\n`;
+      client.notify('textDocument/didChange', {
+        textDocument: { uri, version: 2 },
+        contentChanges: [{ text: changedText }],
+      });
+      const freshHover = await client.request('textDocument/hover', {
+        textDocument: { uri },
+        position: { line: 4, character: 8 },
+      });
+      expect(freshHover.result.contents.value).toContain('Вид: ORM-поле');
+      const freshReferences = await client.request('textDocument/references', {
+        textDocument: { uri },
+        position: { line: 4, character: 8 },
+        context: { includeDeclaration: true },
+      });
+      expect(Array.isArray(freshReferences.result)).toBe(true);
+      expect(freshReferences.result.length).toBeGreaterThan(0);
     } finally {
       await client.close();
     }
@@ -2704,9 +2731,9 @@ describe('LSP server over stdio', () => {
       });
       const closedDiagnostics = await client.waitForDiagnostics(
         badUri,
-        (items) => items.length === 0,
+        (items) => items.some((item) => item.code === 'missing-locals'),
       );
-      expect(closedDiagnostics).toEqual([]);
+      expect(closedDiagnostics[0].source).toBe('parser3-apus');
     } finally {
       await client.close();
     }
@@ -2924,7 +2951,9 @@ describe('LSP server over stdio', () => {
         folders: result.folders,
         summary: result.summary,
         totalFiles: 3,
+        final: true,
       });
+      expect(firstProgress.final).toBe(false);
 
       const firstProgressIndex = client.messages.indexOf(progressMessages[0]);
       const lastDiagnosticsIndex = client.messages.indexOf(
@@ -2988,7 +3017,7 @@ describe('LSP server over stdio', () => {
         'parser3-apus/lintWorkspaceProgress',
         (params) => params?.summary?.checkedFiles >= 1,
       );
-      expect(firstProgress.totalFiles).toBe(161);
+      expect(firstProgress.totalFiles).toBe(160);
       client.cancelRequest(id);
       const responseMessage = await response;
       expect(responseMessage.error).toBeUndefined();
@@ -3002,6 +3031,7 @@ describe('LSP server over stdio', () => {
           message.method === 'parser3-apus/lintWorkspaceProgress',
       );
       const lastProgressEntry = progressMessages[progressMessages.length - 1];
+      expect(lastProgressEntry.params.final).toBe(true);
       expect(lastProgressEntry.params.totalFiles).toBe(161);
       expect(lastProgressEntry.params.summary.checkedFiles).toBeGreaterThanOrEqual(1);
       expect(lastProgressEntry.params.summary.checkedFiles).toBeLessThan(161);
@@ -3025,20 +3055,25 @@ describe('LSP server over stdio', () => {
       expect(lastProgressIndex).toBeLessThan(responseIndex);
       const restoreOpenIndex = client.messages.findIndex(
         (message, index) =>
-          index > lastProgressIndex &&
+          index < lastProgressIndex &&
           message.kind === 'notification' &&
           message.method === 'textDocument/publishDiagnostics' &&
           message.params?.uri === openUri,
       );
-      expect(restoreOpenIndex).toBeGreaterThan(lastProgressIndex);
-      const restoreClosedIndex = client.messages.findIndex(
-        (message, index) =>
-          index > lastProgressIndex &&
+      expect(restoreOpenIndex).toBeGreaterThanOrEqual(0);
+      let restoreClosedIndex = -1;
+      for (let index = lastProgressIndex - 1; index >= 0; index--) {
+        const message = client.messages[index]!;
+        if (
           message.kind === 'notification' &&
           message.method === 'textDocument/publishDiagnostics' &&
-          message.params?.uri === streamedClosed!.params.uri,
-      );
-      expect(restoreClosedIndex).toBeGreaterThan(lastProgressIndex);
+          message.params?.uri === streamedClosed!.params.uri
+        ) {
+          restoreClosedIndex = index;
+          break;
+        }
+      }
+      expect(restoreClosedIndex).toBeGreaterThanOrEqual(0);
       expect(client.messages[restoreClosedIndex].params.diagnostics).toEqual([]);
 
       const afterCancel = await client.request('parser3-apus/lintWorkspace', {});
@@ -4313,6 +4348,7 @@ describe('LSP server over stdio', () => {
         textDocument: { uri: targetUri, languageId: 'parser3', version: 1, text: cleanText },
       });
       await client.request('workspace/symbol', { query: '' });
+      await new Promise((resolve) => setTimeout(resolve, 80));
 
       const firstBad = ['@CLASS', 'FirstBad', '@run[]', '  $lOne[1]', ''].join('\n');
       const secondBad = ['@CLASS', 'SecondBad', '@run[]', '  $lTwo[1]', ''].join('\n');
@@ -4756,18 +4792,25 @@ describe('LSP server over stdio', () => {
       expect(added.some((symbol) => symbol.name === 'Alpha')).toBe(true);
       const addedLint = await client.request('parser3-apus/lintWorkspace', {});
       expect(addedLint.result.folders.map((folder: any) => folder.root).sort()).toEqual(
-        [dirA, dirB].sort(),
+        [dirA, linkB].sort(),
       );
-      const bFolder = addedLint.result.folders.find((folder: any) => folder.root === dirB);
+      const bFolder = addedLint.result.folders.find((folder: any) => folder.root === linkB);
       expect(
         bFolder?.files.map((file: any) => file.relativePath).sort(),
       ).toEqual(['b.p', 'closed.p']);
+      expect(bFolder?.files.map((file: any) => file.uri).sort()).toEqual(
+        [
+          pathToFileURL(path.join(linkB, 'b.p')).href,
+          pathToFileURL(path.join(linkB, 'closed.p')).href,
+        ].sort(),
+      );
       expect(
         bFolder?.files.every((file: any) =>
           file.diagnostics.some((diagnostic: any) => diagnostic.code === 'missing-locals'),
         ),
       ).toBe(true);
-      const closedDiagnostics = await client.waitForDiagnostics(closedUri, (items) =>
+      const linkBClosedUri = pathToFileURL(path.join(linkB, 'closed.p')).href;
+      const closedDiagnostics = await client.waitForDiagnostics(linkBClosedUri, (items) =>
         items.some((item: any) => item.code === 'missing-locals'),
       );
       expect(closedDiagnostics.length).toBeGreaterThan(0);
@@ -4782,6 +4825,24 @@ describe('LSP server over stdio', () => {
         event: {
           added: [],
           removed: [{ uri: pathToFileURL(linkB).href, name: 'b-link' }],
+        },
+      });
+      await waitForSymbols(
+        (symbols) => symbols.some((symbol) => symbol.name === 'BetaWatched'),
+      );
+      const migratedDiagnostics = await client.waitForDiagnostics(closedUri, (items) =>
+        items.some((item: any) => item.code === 'missing-locals'),
+      );
+      expect(migratedDiagnostics.length).toBeGreaterThan(0);
+      const migratedLint = await client.request('parser3-apus/lintWorkspace', {});
+      expect(migratedLint.result.folders.map((folder: any) => folder.root).sort()).toEqual(
+        [dirA, dirB].sort(),
+      );
+
+      client.notify('workspace/didChangeWorkspaceFolders', {
+        event: {
+          added: [],
+          removed: [{ uri: pathToFileURL(dirB).href, name: 'b' }],
         },
       });
       await waitForSymbols(
@@ -4900,10 +4961,76 @@ describe('LSP server over stdio', () => {
         expect(symbols.result.some((symbol: any) => symbol.name === 'RootAlpha')).toBe(true);
         const lint = await client.request('parser3-apus/lintWorkspace', {});
         expect(lint.result.folders).toHaveLength(1);
-        expect(lint.result.folders[0].root).toBe(dir);
+        expect(lint.result.folders[0].root).toBe(link);
       } finally {
         await client.close();
       }
+    }
+  });
+
+  it('serves symlink workspace with client URIs for navigation, links, symbols, rename and lint', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'real');
+    const link = path.join(parent, 'link');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.symlinkSync(dir, link, 'dir');
+    const targetFile = path.join(dir, 'target.p');
+    const pageFile = path.join(dir, 'page.p');
+    fs.writeFileSync(targetFile, '@CLASS\nTarget\n@run[]\n  $result[ok]\n');
+    const pageText = '@USE\ntarget.p\n@main[]\n^Target:run[option]\n';
+    fs.writeFileSync(pageFile, pageText);
+    const linkTargetUri = pathToFileURL(path.join(link, 'target.p')).href;
+    const linkPageUri = pathToFileURL(path.join(link, 'page.p')).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(link).href, name: 'link' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: linkPageUri, languageId: 'parser3', version: 1, text: pageText },
+      });
+      const symbols = await client.request('workspace/symbol', { query: 'Target' });
+      expect(symbols.result.map((symbol: any) => symbol.location.uri)).toEqual([linkTargetUri]);
+      const def = await client.request('textDocument/definition', {
+        textDocument: { uri: linkPageUri },
+        position: offsetToPosition(pageText, pageText.indexOf('Target') + 1),
+      });
+      expect(def.result.map((location: any) => location.uri)).toEqual([linkTargetUri]);
+      const refs = await client.request('textDocument/references', {
+        textDocument: { uri: linkPageUri },
+        position: offsetToPosition(pageText, pageText.indexOf('Target') + 1),
+        context: { includeDeclaration: true },
+      });
+      expect(refs.result.map((location: any) => location.uri).sort()).toEqual(
+        [linkPageUri, linkTargetUri].sort(),
+      );
+      const links = await client.request('textDocument/documentLink', {
+        textDocument: { uri: linkPageUri },
+      });
+      expect(links.result.map((linkItem: any) => linkItem.target)).toEqual([linkTargetUri]);
+      const rename = await client.request('textDocument/rename', {
+        textDocument: { uri: linkPageUri },
+        position: offsetToPosition(pageText, pageText.indexOf('Target') + 1),
+        newName: 'RenamedTarget',
+      });
+      expect(Object.keys(rename.result.changes).sort()).toEqual(
+        [linkPageUri, linkTargetUri].sort(),
+      );
+      const lint = await client.request('parser3-apus/lintWorkspace', {});
+      expect(lint.result.folders[0].root).toBe(link);
+      expect(lint.result.folders[0].files.map((file: any) => file.uri).sort()).toEqual(
+        [linkPageUri, linkTargetUri].sort(),
+      );
+      const lintFile = await client.request('parser3-apus/lintFile', {
+        uri: linkTargetUri,
+      });
+      expect(lintFile.result.uri).toBe(linkTargetUri);
+    } finally {
+      await client.close();
     }
   });
 
@@ -4962,6 +5089,757 @@ describe('LSP server over stdio', () => {
   });
 });
 
+describe('client URI identity FSM and lifecycle', () => {
+  it('coalesces didOpen/didClose of two symlink aliases before debounce and clears both', async () => {
+    const parent = tmpDir();
+    const realDir = path.join(parent, 'real');
+    const linkDir = path.join(parent, 'link');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.symlinkSync(realDir, linkDir, 'dir');
+    const file = path.join(realDir, 'target.p');
+    fs.writeFileSync(file, '@CLASS\nDiskBad\n@run[]\n  $lDisk[1]\n');
+    const canonicalUri = pathToFileURL(file).href;
+    const linkUri = pathToFileURL(path.join(linkDir, 'target.p')).href;
+    const cleanText = '@CLASS\nClean\n@OPTIONS\nlocals\n@run[]\n  $result[ok]\n';
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(linkDir).href, name: 'link' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notifyMany([
+        [
+          'textDocument/didOpen',
+          {
+            textDocument: {
+              uri: canonicalUri,
+              languageId: 'parser3',
+              version: 1,
+              text: cleanText,
+            },
+          },
+        ],
+        [
+          'textDocument/didOpen',
+          {
+            textDocument: { uri: linkUri, languageId: 'parser3', version: 1, text: cleanText },
+          },
+        ],
+        ['textDocument/didClose', { textDocument: { uri: canonicalUri } }],
+        ['textDocument/didClose', { textDocument: { uri: linkUri } }],
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(client.latestDiagnostics(canonicalUri)).toEqual([]);
+      expect(client.latestDiagnostics(linkUri)).toEqual([]);
+      const published = client.messages.filter(
+        (message) =>
+          message.kind === 'notification' &&
+          message.method === 'textDocument/publishDiagnostics' &&
+          (message.params?.uri === canonicalUri || message.params?.uri === linkUri),
+      );
+      expect(published.every((message) => message.params.diagnostics.length === 0)).toBe(true);
+      expect(client.notificationCount('textDocument/publishDiagnostics', canonicalUri)).toBeGreaterThanOrEqual(1);
+      expect(client.notificationCount('textDocument/publishDiagnostics', linkUri)).toBeGreaterThanOrEqual(1);
+      const lintFile = await client.request('parser3-apus/lintFile', { uri: canonicalUri });
+      expect(
+        lintFile.result.diagnostics.some((item: any) => item.code === 'missing-locals'),
+      ).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('resets the armed untitled timer on lintFile so the next didChange publishes once', async () => {
+    const client = new LspClient();
+    const uri = 'untitled:Resetable.p';
+    const first = '@main[]\n$v["unterminated\n';
+    const second = '@main[]\n$v2["unterminated\n';
+    const third = '@main[]\n$v3["unterminated\n';
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text: first },
+      });
+      const lintFile = await client.request('parser3-apus/lintFile', { uri });
+      expect(
+        lintFile.result.diagnostics.some(
+          (item: any) => item.code === 'unterminated-group',
+        ),
+      ).toBe(true);
+      const afterLint = client.notificationCount('textDocument/publishDiagnostics', uri);
+      client.notify('textDocument/didChange', {
+        textDocument: { uri, version: 2 },
+        contentChanges: [{ text: second }],
+      });
+      const waitForPublication = async (expected: number): Promise<void> => {
+        const deadline = Date.now() + 3000;
+        while (client.notificationCount('textDocument/publishDiagnostics', uri) < expected) {
+          if (Date.now() > deadline) throw new Error('timeout waiting for untitled publication');
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+      };
+      await waitForPublication(afterLint + 1);
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      expect(client.notificationCount('textDocument/publishDiagnostics', uri)).toBe(afterLint + 1);
+      client.notify('textDocument/didChange', {
+        textDocument: { uri, version: 3 },
+        contentChanges: [{ text: third }],
+      });
+      await waitForPublication(afterLint + 2);
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      expect(client.notificationCount('textDocument/publishDiagnostics', uri)).toBe(afterLint + 2);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('resets an armed file timer on lintFile so the next didChange publishes once', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'reset.p');
+    const first = '@CLASS\nResetable\n@OPTIONS\nlocals\n@run[]\n  $result[ok]\n';
+    fs.writeFileSync(file, first);
+    const uri = pathToFileURL(file).href;
+    const second = '@CLASS\nResetable\n@run[]\n  $lSecond[1]\n';
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text: first },
+      });
+      const lintFile = await client.request('parser3-apus/lintFile', { uri });
+      expect(lintFile.result.diagnostics).toEqual([]);
+      const afterLint = client.notificationCount('textDocument/publishDiagnostics', uri);
+      client.notify('textDocument/didChange', {
+        textDocument: { uri, version: 2 },
+        contentChanges: [{ text: second }],
+      });
+      await client.waitForDiagnostics(uri, (items) =>
+        items.some((item: any) => item.code === 'missing-locals'),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      expect(client.notificationCount('textDocument/publishDiagnostics', uri)).toBe(afterLint + 1);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('rolls back lintWorkspace and sends final progress on configuration epoch mismatch', async () => {
+    const dir = tmpDir();
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 20; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    const fileCount = 160;
+    for (let i = 0; i < fileCount; i++) {
+      const suffix = String(i).padStart(3, '0');
+      fs.writeFileSync(path.join(dir, `f${suffix}.p`), badText(`F${suffix}`));
+    }
+    const dirUri = pathToFileURL(dir).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: dirUri, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      const { id, response } = client.startRequest('parser3-apus/lintWorkspace', {});
+      const progress = await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      expect(progress.totalFiles).toBe(fileCount);
+      client.notify('workspace/didChangeConfiguration', {
+        settings: { diagnostics: { rules: { 'missing-locals': 'off' } } },
+      });
+      const responseMessage = await response;
+      expect(responseMessage.error).toBeUndefined();
+      expect(responseMessage.result.cancelled).toBe(true);
+      expect(responseMessage.result.folders).toEqual([]);
+      const progressMessages = client.messages.filter(
+        (message) =>
+          message.kind === 'notification' &&
+          message.method === 'parser3-apus/lintWorkspaceProgress',
+      );
+      const lastProgress = progressMessages[progressMessages.length - 1]!;
+      expect(lastProgress.params.final).toBe(true);
+      expect(lastProgress.params.totalFiles).toBe(fileCount);
+      const streamedClosed = client.messages.find(
+        (message) =>
+          message.kind === 'notification' &&
+          message.method === 'textDocument/publishDiagnostics' &&
+          message.params?.uri.startsWith(dirUri) &&
+          message.params.diagnostics.length > 0,
+      );
+      expect(streamedClosed).toBeDefined();
+      const lastProgressIndex = client.messages.indexOf(lastProgress);
+      const responseIndex = client.messages.findIndex(
+        (message) => message.kind === 'response' && message.id === id,
+      );
+      expect(lastProgressIndex).toBeLessThan(responseIndex);
+      let restoreIndex = -1;
+      for (let index = lastProgressIndex - 1; index >= 0; index--) {
+        const message = client.messages[index]!;
+        if (
+          message.kind === 'notification' &&
+          message.method === 'textDocument/publishDiagnostics' &&
+          message.params?.uri === streamedClosed!.params.uri
+        ) {
+          restoreIndex = index;
+          break;
+        }
+      }
+      expect(restoreIndex).toBeGreaterThanOrEqual(0);
+      expect(client.messages[restoreIndex]!.params.diagnostics).toEqual([]);
+      await client.waitForDiagnostics(streamedClosed!.params.uri, (items) => items.length === 0);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('clears diagnostics with exact count and keeps closed lintFile on the primary open alias', async () => {
+    const parent = tmpDir();
+    const realDir = path.join(parent, 'real');
+    const linkDir = path.join(parent, 'link');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.symlinkSync(realDir, linkDir, 'dir');
+    const first = path.join(realDir, 'first.p');
+    const second = path.join(realDir, 'second.p');
+    fs.writeFileSync(first, '@CLASS\nFirst\n@run[]\n  $lFirst[1]\n');
+    fs.writeFileSync(second, '@CLASS\nSecond\n@run[]\n  $lSecond[1]\n');
+    const firstLink = path.join(linkDir, 'first.p');
+    const firstCanonicalUri = pathToFileURL(first).href;
+    const firstLinkUri = pathToFileURL(firstLink).href;
+    const cleanText = '@CLASS\nFirst\n@OPTIONS\nlocals\n@run[]\n  $result[ok]\n';
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(linkDir).href, name: 'link' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      await client.request('parser3-apus/lintWorkspace', {});
+      await client.waitForDiagnostics(pathToFileURL(path.join(linkDir, 'second.p')).href, (items) =>
+        items.some((item: any) => item.code === 'missing-locals'),
+      );
+      const cleared = await client.request('parser3-apus/clearLintDiagnostics', {});
+      expect(cleared.result.cleared).toBe(2);
+      const clearedAgain = await client.request('parser3-apus/clearLintDiagnostics', {});
+      expect(clearedAgain.result.cleared).toBe(0);
+
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: firstLinkUri, languageId: 'parser3', version: 1, text: cleanText },
+      });
+      const lintFile = await client.request('parser3-apus/lintFile', { uri: firstCanonicalUri });
+      expect(lintFile.result.uri).toBe(firstLinkUri);
+      expect(
+        lintFile.result.diagnostics.some((item: any) => item.code === 'missing-locals'),
+      ).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(
+        (client.latestDiagnostics(firstLinkUri) ?? []).some(
+          (item: any) => item.code === 'missing-locals',
+        ),
+      ).toBe(false);
+    } finally {
+      await client.close();
+    }
+  });
+  it('serves live document links from an open buffer during lintWorkspace without waiting for the scan', async () => {
+    const dir = tmpDir();
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 20; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    for (let i = 0; i < 120; i++) {
+      const suffix = String(i).padStart(3, '0');
+      fs.writeFileSync(path.join(dir, `f${suffix}.p`), badText(`F${suffix}`));
+    }
+    const targetUri = pathToFileURL(path.join(dir, 'target.p')).href;
+    fs.writeFileSync(path.join(dir, 'target.p'), '@CLASS\nTarget\n@run[]\n  $result[ok]\n');
+    const pageFile = path.join(dir, 'page.p');
+    const pageUri = pathToFileURL(pageFile).href;
+    fs.writeFileSync(pageFile, '@CLASS\nPage\n@main[]\n  $result[ok]\n');
+    const freshPage = '@USE\ntarget.p\n@CLASS\nPage\n@main[]\n  $result[ok]\n';
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      const scan = client.startRequest('parser3-apus/lintWorkspace', {});
+      await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: pageUri, languageId: 'parser3', version: 1, text: freshPage },
+      });
+      const linkRequest = client.startRequest('textDocument/documentLink', {
+        textDocument: { uri: pageUri },
+      });
+      const links = await linkRequest.response;
+      expect(links.result.map((item: any) => item.target)).toEqual([targetUri]);
+      const linksIndex = client.messages.findIndex(
+        (message) => message.kind === 'response' && message.id === linkRequest.id,
+      );
+      const scanIndex = client.messages.findIndex(
+        (message) => message.kind === 'response' && message.id === scan.id,
+      );
+      expect(scanIndex).toBe(-1);
+      expect(linksIndex).toBeGreaterThanOrEqual(0);
+      const scanResult = await scan.response;
+      expect(scanResult.error).toBeUndefined();
+      expect(scanResult.result.cancelled).toBe(false);
+      client.notify('textDocument/didClose', { textDocument: { uri: pageUri } });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('clears a provisional streamed publication when a closed file opens during lintWorkspace', async () => {
+    const dir = tmpDir();
+    const fileCount = 200;
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 20; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    for (let i = 0; i < fileCount; i++) {
+      const suffix = String(i).padStart(3, '0');
+      const content = i === 0 ? badText('FirstClosed') : badText(`F${suffix}`);
+      fs.writeFileSync(path.join(dir, `f${suffix}.p`), content);
+    }
+    const firstUri = pathToFileURL(path.join(dir, 'f000.p')).href;
+    const openClean = '@CLASS\nFirstOpen\n@OPTIONS\nlocals\n@run[]\n  $result[ok]\n';
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      const scan = client.startRequest('parser3-apus/lintWorkspace', {});
+      await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: firstUri, languageId: 'parser3', version: 1, text: openClean },
+      });
+      const scanResult = await scan.response;
+      expect(scanResult.error).toBeUndefined();
+      expect(scanResult.result.cancelled).toBe(false);
+      const finalFile = scanResult.result.folders[0].files.find(
+        (file: any) => file.relativePath === 'f000.p',
+      );
+      expect(finalFile.diagnostics).toEqual([]);
+      await client.waitForDiagnostics(firstUri, (items) => items.length === 0);
+      const firstMessages = client.messages.filter(
+        (message) =>
+          message.kind === 'notification' &&
+          message.method === 'textDocument/publishDiagnostics' &&
+          message.params?.uri === firstUri,
+      );
+      const firstNonEmpty = firstMessages.findIndex(
+        (message) => message.params.diagnostics.length > 0,
+      );
+      expect(firstNonEmpty).toBeGreaterThanOrEqual(0);
+      const emptyAfterProvisional = firstMessages
+        .slice(firstNonEmpty + 1)
+        .filter((message) => message.params.diagnostics.length === 0);
+      expect(emptyAfterProvisional.length).toBeGreaterThanOrEqual(2);
+      expect(firstMessages[firstMessages.length - 1]!.params.diagnostics).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('keeps per-alias buffers and clears only the closed alias in a symlink workspace', async () => {
+    const parent = tmpDir();
+    const realDir = path.join(parent, 'real');
+    const linkDir = path.join(parent, 'link');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.symlinkSync(realDir, linkDir, 'dir');
+    const file = path.join(realDir, 'shared.p');
+    fs.writeFileSync(file, '@CLASS\nDisk\n@run[]\n  $result[ok]\n');
+    const canonicalUri = pathToFileURL(file).href;
+    const linkUri = pathToFileURL(path.join(linkDir, 'shared.p')).href;
+    const canonicalText = '@CLASS\nCanonicalAlias\n@run[]\n  $lCanon[1]\n';
+    const linkText = '@CLASS\nLinkAlias\n@run[]\n  $lLink[1]\n';
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(linkDir).href, name: 'link' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: canonicalUri, languageId: 'parser3', version: 1, text: canonicalText },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: linkUri, languageId: 'parser3', version: 1, text: linkText },
+      });
+      await client.waitForDiagnostics(canonicalUri, (items) =>
+        items.some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.message.includes('CanonicalAlias'),
+        ),
+      );
+      await client.waitForDiagnostics(linkUri, (items) =>
+        items.some(
+          (item: any) => item.code === 'missing-locals' && item.message.includes('LinkAlias'),
+        ),
+      );
+      client.notify('textDocument/didClose', { textDocument: { uri: linkUri } });
+      await client.waitForDiagnostics(linkUri, (items) => items.length === 0);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(
+        (client.latestDiagnostics(canonicalUri) ?? []).some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.message.includes('CanonicalAlias'),
+        ),
+      ).toBe(true);
+      client.notify('textDocument/didClose', { textDocument: { uri: canonicalUri } });
+      await client.waitForDiagnostics(canonicalUri, (items) => items.length === 0);
+      expect(client.latestDiagnostics(linkUri)).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('keeps disk diagnostics when a file opens and closes during lintWorkspace', async () => {
+    const dir = tmpDir();
+    const fileCount = 200;
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 20; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    for (let i = 0; i < fileCount; i++) {
+      const suffix = String(i).padStart(3, '0');
+      fs.writeFileSync(
+        path.join(dir, `f${suffix}.p`),
+        badText(i === 0 ? 'FirstClose' : `F${suffix}`),
+      );
+    }
+    const targetUri = pathToFileURL(path.join(dir, 'f000.p')).href;
+    const openClean = '@CLASS\nFirstClose\n@OPTIONS\nlocals\n@run[]\n  $result[ok]\n';
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      const scan = client.startRequest('parser3-apus/lintWorkspace', {});
+      await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      client.notifyMany([
+        [
+          'textDocument/didOpen',
+          {
+            textDocument: {
+              uri: targetUri,
+              languageId: 'parser3',
+              version: 1,
+              text: openClean,
+            },
+          },
+        ],
+        ['textDocument/didClose', { textDocument: { uri: targetUri } }],
+      ]);
+      const scanResult = await scan.response;
+      expect(scanResult.error).toBeUndefined();
+      expect(scanResult.result.cancelled).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const diagnostics = client.latestDiagnostics(targetUri) ?? [];
+      expect(
+        diagnostics.some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.message.includes('FirstClose'),
+        ),
+      ).toBe(true);
+      const returned = await client.request('parser3-apus/lintFile', { uri: targetUri });
+      expect(
+        returned.result.diagnostics.some((item: any) => item.code === 'missing-locals'),
+      ).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('turns a queued pending task after lintFile into a no-op', async () => {
+    const dir = tmpDir();
+    const fileCount = 200;
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 20; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    for (let i = 0; i < fileCount; i++) {
+      const suffix = String(i).padStart(3, '0');
+      fs.writeFileSync(
+        path.join(dir, `f${suffix}.p`),
+        badText(i === 0 ? 'QueuedNoop' : `F${suffix}`),
+      );
+    }
+    const targetUri = pathToFileURL(path.join(dir, 'f000.p')).href;
+    const openClean = '@CLASS\nQueuedNoop\n@OPTIONS\nlocals\n@run[]\n  $result[ok]\n';
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      const scan = client.startRequest('parser3-apus/lintWorkspace', {});
+      await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: targetUri, languageId: 'parser3', version: 1, text: openClean },
+      });
+      const lintFile = client.startRequest('parser3-apus/lintFile', { uri: targetUri });
+      client.notify('textDocument/didClose', { textDocument: { uri: targetUri } });
+      const scanResult = await scan.response;
+      expect(scanResult.error).toBeUndefined();
+      const lintResult = await lintFile.response;
+      expect(lintResult.error).toBeUndefined();
+      expect(
+        lintResult.result.diagnostics.some((item: any) => item.code === 'missing-locals'),
+      ).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const countAtResponse = client.notificationCount(
+        'textDocument/publishDiagnostics',
+        targetUri,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      expect(
+        client.notificationCount('textDocument/publishDiagnostics', targetUri),
+      ).toBe(countAtResponse);
+      expect(
+        (client.latestDiagnostics(targetUri) ?? []).some(
+          (item: any) => item.code === 'missing-locals',
+        ),
+      ).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('clears a secondary symlink alias closed during lintWorkspace', async () => {
+    const parent = tmpDir();
+    const realDir = path.join(parent, 'real');
+    const linkDir = path.join(parent, 'link');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.symlinkSync(realDir, linkDir, 'dir');
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 15; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    const targetFile = path.join(realDir, 'target.p');
+    fs.writeFileSync(targetFile, badText('DiskTarget'));
+    for (let i = 0; i < 120; i++) {
+      const suffix = String(i).padStart(3, '0');
+      fs.writeFileSync(path.join(realDir, `f${suffix}.p`), badText(`F${suffix}`));
+    }
+    const canonicalUri = pathToFileURL(targetFile).href;
+    const linkUri = pathToFileURL(path.join(linkDir, 'target.p')).href;
+    const canonicalText = badText('CanonicalBuffer');
+    const linkText = badText('LinkBuffer');
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(linkDir).href, name: 'link' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notifyMany([
+        [
+          'textDocument/didOpen',
+          {
+            textDocument: {
+              uri: canonicalUri,
+              languageId: 'parser3',
+              version: 1,
+              text: canonicalText,
+            },
+          },
+        ],
+        [
+          'textDocument/didOpen',
+          {
+            textDocument: { uri: linkUri, languageId: 'parser3', version: 1, text: linkText },
+          },
+        ],
+      ]);
+      await client.waitForDiagnostics(canonicalUri, (items) =>
+        items.some((item: any) => item.message.includes('CanonicalBuffer')),
+      );
+      await client.waitForDiagnostics(linkUri, (items) =>
+        items.some((item: any) => item.message.includes('LinkBuffer')),
+      );
+      const scan = client.startRequest('parser3-apus/lintWorkspace', {});
+      await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      client.notify('textDocument/didClose', { textDocument: { uri: linkUri } });
+      const scanResult = await scan.response;
+      expect(scanResult.error).toBeUndefined();
+      expect(scanResult.result.cancelled).toBe(false);
+      await client.waitForDiagnostics(linkUri, (items) => items.length === 0);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(client.latestDiagnostics(linkUri)).toEqual([]);
+      expect(
+        (client.latestDiagnostics(canonicalUri) ?? []).some(
+          (item: any) => item.code === 'missing-locals',
+        ),
+      ).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('uses project semantic tokens and highlights for changed buffers during lintWorkspace', async () => {
+    const dir = tmpDir();
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 15; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    fs.writeFileSync(
+      path.join(dir, 'lib.p'),
+      '@CLASS\nLib\n@run[a]\n  $result[$a]\n',
+    );
+    for (let i = 0; i < 120; i++) {
+      const suffix = String(i).padStart(3, '0');
+      fs.writeFileSync(path.join(dir, `f${suffix}.p`), badText(`F${suffix}`));
+    }
+    const mainFile = path.join(dir, 'main.p');
+    const initialText = '@USE\nlib.p\n@main[]\n  $result[ok]\n';
+    fs.writeFileSync(mainFile, initialText);
+    const mainUri = pathToFileURL(mainFile).href;
+    const changedText = [
+      '@USE',
+      'lib.p',
+      '@main[]',
+      '  $lValue[1]',
+      '  ^Lib:run[$lValue]',
+      '  ^void:sql{select 1}',
+      '',
+    ].join('\n');
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: mainUri, languageId: 'parser3', version: 1, text: initialText },
+      });
+      const scan = client.startRequest('parser3-apus/lintWorkspace', {});
+      await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      client.notify('textDocument/didChange', {
+        textDocument: { uri: mainUri, version: 2 },
+        contentChanges: [{ text: changedText }],
+      });
+      const freshTokens = await client.request('textDocument/semanticTokens/full', {
+        textDocument: { uri: mainUri },
+      });
+      const freshHighlights = await client.request('textDocument/documentHighlight', {
+        textDocument: { uri: mainUri },
+        position: { line: 4, character: 7 },
+      });
+      expect(freshTokens.result.data.length).toBeGreaterThan(0);
+      expect(Array.isArray(freshHighlights.result)).toBe(true);
+      expect(freshHighlights.result.length).toBeGreaterThan(0);
+      const scanResult = await scan.response;
+      expect(scanResult.error).toBeUndefined();
+      expect(scanResult.result.cancelled).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const settledTokens = await client.request('textDocument/semanticTokens/full', {
+        textDocument: { uri: mainUri },
+      });
+      const settledHighlights = await client.request('textDocument/documentHighlight', {
+        textDocument: { uri: mainUri },
+        position: { line: 4, character: 7 },
+      });
+      expect(freshTokens.result.data).toEqual(settledTokens.result.data);
+      expect(freshHighlights.result).toEqual(settledHighlights.result);
+    } finally {
+      await client.close();
+    }
+  });
+
+});
+
 describe('diagnostic settings', () => {
   it('merges partial rule updates over current settings', () => {
     const base = {
@@ -5000,13 +5878,15 @@ describe('diagnostic settings', () => {
   });
 });
 
-describe('DocumentManager debounce and cancellation', () => {
-  it('debounces rapid changes and cancels stale parse timers', async () => {
+describe('DocumentManager parse-only contract', () => {
+  it('parses on demand and calls onParsed only for explicit notify', () => {
     const parsed: string[] = [];
-    const manager = new DocumentManager((_uri, text) => parsed.push(text), 30);
+    const manager = new DocumentManager({
+      notify: true,
+      onParsed: (_uri, text) => parsed.push(text),
+    });
     try {
       manager.open('file:///a.p', 'one');
-      expect(parsed).toEqual([]);
       manager.change('file:///a.p', [
         { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }, text: 'two' },
       ]);
@@ -5014,15 +5894,15 @@ describe('DocumentManager debounce and cancellation', () => {
         { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }, text: 'three' },
       ]);
       expect(parsed).toEqual([]);
-      await new Promise((r) => setTimeout(r, 80));
+      const ensured = manager.ensureParsed('file:///a.p');
+      expect(ensured?.document.getText()).toBe('three');
       expect(parsed).toEqual(['three']);
-      // ensureParsed разбирает синхронно, если документ dirty.
       manager.change('file:///a.p', [
         { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } }, text: 'four' },
       ]);
-      const ensured = manager.ensureParsed('file:///a.p');
-      expect(ensured?.document.getText()).toBe('four');
-      expect(parsed[parsed.length - 1]).toBe('four');
+      const quiet = manager.ensureParsed('file:///a.p', { notify: false });
+      expect(quiet?.document.getText()).toBe('four');
+      expect(parsed).toEqual(['three']);
     } finally {
       manager.dispose();
     }

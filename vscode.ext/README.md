@@ -287,22 +287,23 @@ SQL-фрагментами тела методов PF2 (`_all*`/`join*Model` и�
 
 - **Parser3 APUS: Restart Language Server** (`parser3-apus.restartServer`)
 - **Parser3 APUS: Validate Catalog** (`parser3-apus.validateCatalog`)
-- **Parser3 APUS: Lint Workspace** (`parser3-apus.lintWorkspace`) проверяет все
-  файлы `.p`/`.pt` каждой папки workspace с учётом настроек индекса проекта,
-  публикует диагностики в Problems и полный список в канал **Parser3 APUS**,
-  затем показывает сводку. Открытые документы проверяются с несохранёнными
-  правками, закрытые — с диска; диагностики и строки проблем появляются по мере
-  проверки файлов, сообщение о прогрессе обновляется.
-  Отмена атомарна: диагностики возвращаются к снимку перед сканом (включая
-  открытые документы и multi-root папки), уже напечатанные строки остаются, а
-  сводка не показывается. Результаты закрытых файлов живут до следующего
-  запуска или удаления файла, диагностики файлов, открытых после скана,
-  очищаются при закрытии. Команде нужны `parser3-apus.server.enabled` и открытая папка
-  workspace; при включённом сервере она запускает его, при выключенном сообщает
-  об ошибке.
+- **Parser3 APUS: Lint Workspace** (`parser3-apus.lintWorkspace`) проверяет все файлы
+  `.p`/`.pt` каждой папки workspace с учётом настроек индекса проекта, публикует
+  диагностики в Problems и полный список в канал **Parser3 APUS**, затем показывает
+  сводку. Открытые документы проверяются с несохранёнными правками, закрытые — с диска;
+  диагностики и строки проблем появляются по мере проверки файлов, сообщение
+  о прогрессе обновляется, финальное уведомление приходит с `final: true`, в том
+  числе при отмене. Отмена атомарна: диагностики возвращаются к снимку перед сканом
+  (включая открытые документы и multi-root папки), уже напечатанные строки остаются,
+  а сводка не показывается. Ранее проверенный файл после закрытия пересчитывается с диска;
+  никогда не сканированный только очищает диагностики закрытых вкладок.
+  В symlink-workspace результаты и диагностики используют клиентские URI вкладок и папок. Команде нужны `parser3-apus.server.enabled` и открытая папка workspace; при включённом сервере она запускает его, при выключенном сообщает об ошибке.
 - **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) проверяет активный файл
-  Parser3 с несохранёнными правками (дожидается обновления индекса после `didChange`),
-  закрытые индексированные файлы — с диска, а закрытые неиндексированные возвращают `null`; очищает результаты предыдущего скана и другие документы и показывает в Problems только этот файл.
+  с несохранёнными правками (снимает debounce-таймер и берёт свежий буфер), закрытые
+  индексированные — с диска, закрытые неиндексированные возвращают `null`. Открытый
+  запрос переопубликовывает каждый открытый алиас по буферу и возвращает URI запроса;
+  закрытый запрос при открытых алиасах возвращает primary presentation URI, читает
+  диагностики с диска и публикует их только под открытыми алиасами; полностью закрытый файл публикуется под primary URI, а `untitled:` ключуется по точному URI.
 - **Parser3 APUS: Clear Lint Diagnostics**
   (`parser3-apus.clearLintDiagnostics`) очищает все диагностики Parser3 APUS,
   включая результаты скана workspace; очистить результаты можно и из сводки
@@ -620,21 +621,21 @@ describe a custom SQL helper or wrapper in `.parser3-apus/catalog.json`:
 
 - **Parser3 APUS: Restart Language Server** (`parser3-apus.restartServer`)
 - **Parser3 APUS: Validate Catalog** (`parser3-apus.validateCatalog`)
-- **Parser3 APUS: Lint Workspace** (`parser3-apus.lintWorkspace`) checks all
-  `.p`/`.pt` files of every workspace folder with project index settings,
-  publishes diagnostics to Problems and the full list to the **Parser3 APUS**
-  output channel, then shows a summary. Open documents use unsaved content,
-  closed files are read from disk; diagnostics and problem lines appear as files
-  are checked, and the progress message updates. Cancellation is atomic:
+- **Parser3 APUS: Lint Workspace** (`parser3-apus.lintWorkspace`) checks all `.p`/`.pt`
+  files of every workspace folder with project index settings, publishes diagnostics
+  to Problems and the full list to the **Parser3 APUS** output channel, then shows a
+  summary. Open documents use unsaved content, closed files are read from disk;
+  diagnostics and problem lines appear as files are checked, and the progress
+  message updates, including `final: true` on cancellation. Cancellation is atomic:
   diagnostics return to the pre-scan snapshot (including open documents and
-  multi-root folders), already printed lines stay, and the success summary is
-  not shown. Closed-file results live until the next run or file removal;
-  diagnostics of files opened after the scan are cleared on close. The command requires
-  `parser3-apus.server.enabled` and an open workspace folder; it starts the
-  server when enabled and reports an error when disabled.
-- **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) checks the active Parser3
-  file including unsaved edits (waiting for the index update after `didChange`),
-  reads closed indexed files from disk and returns `null` for closed unindexed ones; it clears results of the previous workspace scan and other documents and shows only this file in Problems.
+  multi-root folders), already printed lines stay, and the success summary is not
+  shown. A previously scanned file is recalculated from disk on close; a
+  never-scanned one only clears closed-tab diagnostics. In symlink workspaces results and diagnostics use client URIs of tabs and folders. The command requires `parser3-apus.server.enabled` and an open workspace folder; it starts the server when enabled and reports an error when disabled.
+- **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) checks the active file including unsaved
+  edits (cancels the pending debounce timer and reads the fresh buffer), reads closed
+  indexed files from disk and returns `null` for closed unindexed ones. An open request
+  republishes each open alias from its buffer and returns the request URI; a closed
+  request with open aliases returns the primary presentation URI, reads diagnostics from disk and publishes them only under the open aliases; a fully closed file is published under the primary URI, and `untitled:` is keyed by the exact URI.
 - **Parser3 APUS: Clear Lint Diagnostics**
   (`parser3-apus.clearLintDiagnostics`) clears all Parser3 APUS diagnostics,
   including workspace scan results; you can also clear results from the Lint

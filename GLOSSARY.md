@@ -151,3 +151,22 @@ _Avoid_: ссылка на модуль (когда речь именно о �
 **метод-маршрут**:
 Метод контроллера PF2, имя которого задаёт action path в нижнем регистре с ведущим `/` и, при необходимости, суффиксом HTTP-метода в угловых скобках (`@/admin/posts`, `@/admin/posts<get>`); этот метод вызывает `pfRouterDefaultProcessor` при диспетчеризации пути.
 _Avoid_: роут-метод, экшн-метод, обработчик без уточнения
+
+
+## VS Code extension: URI и диагностики
+
+**canonical path**:
+Абсолютный путь файла после раскрытия symlink'ов (`realpath`); внутренний ключ `ProjectIndex`, `WorkspaceManager`, watcher'ов и дедупликации диагностик. Для отсутствующего файла — `realpath` глубочайшего существующего предка плюс оставшиеся сегменты.
+_Avoid_: client path, путь вкладки
+
+**presentation (client) URI**:
+URI, который сервер LSP возвращает клиенту и под которым публикует диагностики: клиентский workspace root для файла внутри workspace, URI открытого алиаса для внешнего файла или canonical URI. Строится `ClientUriMapper` на границе LSP; не заменяет **canonical path** во внутреннем индексе.
+_Avoid_: canonical URI, URI документа без уточнения
+
+**ClientUriMapper**:
+Владелец состояния соответствия **canonical path** и **presentation (client) URI** в `server.ts`: хранит клиентские корни и открытые алиасы, упорядоченные по последнему открытию/изменению. Не импортирует `fs` и не вызывает `realpathSync`.
+_Avoid_: URI-нормализатор, path mapper
+
+**workspaceScan**:
+Снимок диагностик закрытых файлов workspace по **canonical path** с primary **presentation (client) URI**; запись снимается при открытии файла в `suspended` и пересчитывается по диску при закрытии последнего алиаса, если файл уже участвовал в скане.
+_Avoid_: кэш диагностик, scan diagnostics

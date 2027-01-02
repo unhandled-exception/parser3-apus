@@ -39,6 +39,7 @@ export interface WorkspaceLintProgress {
   folders: WorkspaceLintFolderResult[];
   summary: WorkspaceLintSummary;
   totalFiles: number;
+  final: boolean;
 }
 
 export interface WorkspaceLintStream {
