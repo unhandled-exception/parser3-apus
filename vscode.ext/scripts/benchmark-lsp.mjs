@@ -414,6 +414,28 @@ function createSyntheticWorkspace() {
     ].join('\n'),
   );
 
+  const implicitSelfMethods = [];
+  for (let i = 0; i < 80; i++) {
+    implicitSelfMethods.push(`@m${i}[]`);
+    for (let f = 0; f < 8; f++) {
+      implicitSelfMethods.push(`  $field${f}`);
+    }
+  }
+  writeFile(
+    root,
+    'src/models/implicit_self_bench.p',
+    [
+      '@CLASS',
+      'ImplicitSelfBench',
+      '@OPTIONS',
+      'locals',
+      '@init[]',
+      ...Array.from({ length: 8 }, (_, i) => `  $self.field${i}[${i + 1}]`),
+      ...implicitSelfMethods,
+      '',
+    ].join('\n'),
+  );
+  const implicitSelfPath = path.join(root, 'src/models/implicit_self_bench.p');
   const files = listParserFiles(root);
   const loaded = validateCatalog({ projectRoots: [root], configDir: cfg });
   if (loaded.errors.length > 0) {
@@ -451,6 +473,7 @@ function createSyntheticWorkspace() {
     parserEdgePath: path.join(root, 'src/parser_edges.p'),
     dynamicPath: path.join(root, 'src/dynamic_paths.p'),
     commandTargetPath: path.join(root, 'src/commands/bench_command.p'),
+    implicitSelfPath,
     moduleHostPath,
     shortCompletionPath,
     cleanup: () => fs.rmSync(parent, { recursive: true, force: true }),
@@ -1669,6 +1692,49 @@ async function main() {
       console.log(
         `implicit-self-field codeAction counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; actions=${actions.length}`,
       );
+    }
+
+    if (fixture.implicitSelfPath) {
+      const implicitSelfProject = workspace.findProjectForPath(fixture.implicitSelfPath);
+      const implicitSelfFile = implicitSelfProject?.getFile(fixture.implicitSelfPath);
+      if (implicitSelfProject && implicitSelfFile) {
+        const implicitSelfDiagnostics = collectDiagnostics({
+          file: implicitSelfFile,
+          project: implicitSelfProject,
+          rules: DEFAULT_DIAGNOSTIC_RULES,
+        });
+        const classDiagnostic = implicitSelfDiagnostics.find(
+          (item) => item.code === 'implicit-self-field',
+        );
+        if (classDiagnostic) {
+          counters.collectDiagnostics = 0;
+          counters.buildVariableIndex = 0;
+          const classActions = await measure(
+            'getCodeActionsForFile(implicit-self-field class)',
+            () =>
+              getCodeActionsForFile(
+                implicitSelfProject,
+                implicitSelfFile,
+                classDiagnostic.range.start,
+                implicitSelfDiagnostics,
+              ),
+          );
+          const classAction = classActions.find(
+            (action) =>
+              action.title.startsWith('Заменить все «') &&
+              action.title.includes('классе'),
+          );
+          const classEdits = classAction?.edit?.changes
+            ? Object.values(classAction.edit.changes).reduce(
+                (sum, edits) => sum + edits.length,
+                0,
+              )
+            : 0;
+          console.log(
+            `implicit-self-field class action counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; actions=${classActions.length}; edits=${classEdits}; diagnostics=${implicitSelfDiagnostics.length}`,
+          );
+        }
+      }
     }
 
     const originalTarget = fs.readFileSync(fixture.targetPath, 'utf8');

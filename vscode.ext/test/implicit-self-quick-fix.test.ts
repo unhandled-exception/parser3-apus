@@ -39,7 +39,7 @@ function onlyRules(...enabled: string[]): DiagnosticRuleSettings {
   return result as DiagnosticRuleSettings;
 }
 
-function setup(text: string): {
+function setup(text: string, fileName = 'self.p'): {
   workspace: WorkspaceManager;
   file: IndexedFile;
   project: ReturnType<WorkspaceManager['getProjects']>[number];
@@ -50,7 +50,7 @@ function setup(text: string): {
   const cfg = path.join(parent, 'cfg');
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(cfg, { recursive: true });
-  const filePath = path.join(dir, 'self.p');
+  const filePath = path.join(dir, fileName);
   fs.writeFileSync(filePath, text);
   const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
   expect(loaded.errors).toEqual([]);
@@ -182,7 +182,8 @@ describe('implicit-self-field and braced variable names', () => {
     const actions = getCodeActionsForFile(project, file, current.range.start, diagnostics);
     expect(actions.map((action) => action.title)).toEqual([
       'Заменить на $self.page_count',
-      'Заменить все «$page_count» на «$self.page_count» в\u00a0методе',
+      'Заменить все «$page_count» на «$self.page_count» в методе',
+      'Заменить все «$page_count» на «$self.page_count» в классе BulkFix',
       'Подавить правило «implicit-self-field» в методе',
       'Подавить правило «implicit-self-field» в классе',
     ]);
@@ -354,6 +355,259 @@ describe('implicit-self-field and braced variable names', () => {
         '',
       ].join('\n'),
     );
+  });
+
+  it('offers one class-wide replacement per name across methods and classes in the file', () => {
+    const text = [
+      '@CLASS',
+      'ClassFix',
+      '@OPTIONS',
+      'locals',
+      '@init[]',
+      '  $self.page_count[1]',
+      '  $self.cursor[1]',
+      '@run[]',
+      '  $page_count',
+      '  $cursor',
+      '  ${page_count}',
+      '@other[]',
+      '  $page_count',
+      '@CLASS',
+      'OtherClass',
+      '@OPTIONS',
+      'locals',
+      '@init[]',
+      '  $self.page_count[1]',
+      '@run[]',
+      '  $page_count',
+      '',
+    ].join('\n');
+    const { file, project, uri } = setup(text, 'classes.p');
+    const diagnostics = collectDiagnostics({
+      file,
+      project,
+      rules: onlyRules('implicit-self-field'),
+    });
+    const classFixReads = diagnostics.filter(
+      (item) => item.range.start.line < 13,
+    );
+    expect(classFixReads.map((item) => textOfRange(text, item))).toEqual([
+      'page_count',
+      'cursor',
+      'page_count',
+      'page_count',
+    ]);
+    const current = classFixReads[0]!;
+    const actions = getCodeActionsForFile(project, file, current.range.start, diagnostics);
+    expect(actions.map((action) => action.title)).toEqual([
+      'Заменить на $self.page_count',
+      'Заменить все «$page_count» на «$self.page_count» в\u00a0методе',
+      'Заменить все «$page_count» на «$self.page_count» в\u00a0классе ClassFix',
+      'Подавить правило «implicit-self-field» в методе',
+      'Подавить правило «implicit-self-field» в классе',
+    ]);
+    const classAction = actions[2]!;
+    expect(classAction.edit!.changes![uri]).toHaveLength(3);
+    expect(applyAction(text, classAction)).toBe(
+      [
+        '@CLASS',
+        'ClassFix',
+        '@OPTIONS',
+        'locals',
+        '@init[]',
+        '  $self.page_count[1]',
+        '  $self.cursor[1]',
+        '@run[]',
+        '  $self.page_count',
+        '  $cursor',
+        '  ${self.page_count}',
+        '@other[]',
+        '  $self.page_count',
+        '@CLASS',
+        'OtherClass',
+        '@OPTIONS',
+        'locals',
+        '@init[]',
+        '  $self.page_count[1]',
+        '@run[]',
+        '  $page_count',
+        '',
+      ].join('\n'),
+    );
+
+    const cursor = classFixReads[1]!;
+    const cursorActions = getCodeActionsForFile(
+      project,
+      file,
+      cursor.range.start,
+      diagnostics,
+    );
+    expect(cursorActions.map((action) => action.title)).toEqual([
+      'Заменить на $self.cursor',
+      'Подавить правило «implicit-self-field» в методе',
+      'Подавить правило «implicit-self-field» в классе',
+    ]);
+  });
+
+  it('labels the class action as partial with the file basename and edits reopened blocks', () => {
+    const text = [
+      '@CLASS',
+      'PartialUtils',
+      '@OPTIONS',
+      'partial',
+      'locals',
+      '@init[]',
+      '  $self.field[1]',
+      '@first[]',
+      '  $field',
+      '@CLASS',
+      'PartialUtils',
+      '@OPTIONS',
+      'partial',
+      'locals',
+      '@second[]',
+      '  $field',
+      '@CLASS',
+      'OtherUtils',
+      '@OPTIONS',
+      'locals',
+      '@init[]',
+      '  $self.field[1]',
+      '@run[]',
+      '  $field',
+      '',
+    ].join('\n');
+    const { file, project, uri } = setup(text, 'utils.p');
+    const diagnostics = collectDiagnostics({
+      file,
+      project,
+      rules: onlyRules('implicit-self-field'),
+    });
+    expect(diagnostics).toHaveLength(3);
+    const partialRead = diagnostics[0]!;
+    const actions = getCodeActionsForFile(
+      project,
+      file,
+      partialRead.range.start,
+      diagnostics,
+    );
+    expect(actions.map((action) => action.title)).toEqual([
+      'Заменить на $self.field',
+      'Заменить все «$field» на «$self.field» в\u00a0partial-классе PartialUtils (utils.p)',
+      'Подавить правило «implicit-self-field» в методе',
+      'Подавить правило «implicit-self-field» в классе',
+    ]);
+    const classAction = actions[1]!;
+    expect(classAction.edit!.changes![uri]).toHaveLength(2);
+    expect(applyAction(text, classAction)).toBe(
+      [
+        '@CLASS',
+        'PartialUtils',
+        '@OPTIONS',
+        'partial',
+        'locals',
+        '@init[]',
+        '  $self.field[1]',
+        '@first[]',
+        '  $self.field',
+        '@CLASS',
+        'PartialUtils',
+        '@OPTIONS',
+        'partial',
+        'locals',
+        '@second[]',
+        '  $self.field',
+        '@CLASS',
+        'OtherUtils',
+        '@OPTIONS',
+        'locals',
+        '@init[]',
+        '  $self.field[1]',
+        '@run[]',
+        '  $field',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('replaces only supplied diagnosed class reads and omits the class action within one method', () => {
+    const text = [
+      '@CLASS',
+      'ScopeFix',
+      '@OPTIONS',
+      'locals',
+      '@init[]',
+      '  $self.field[1]',
+      '@a[]',
+      '  $field',
+      '  ${field}',
+      '  $field[2]',
+      '  $local[1]',
+      '  $local',
+      '@b[]',
+      '# nolint: implicit-self-field',
+      '  $field',
+      '@c[]',
+      '  $field',
+      '',
+    ].join('\n');
+    const { file, project, uri } = setup(text, 'scope.p');
+    const diagnostics = collectDiagnostics({
+      file,
+      project,
+      rules: onlyRules('implicit-self-field'),
+    });
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([7, 8, 16]);
+    const subset = [diagnostics[0]!, diagnostics[2]!];
+    const actions = getCodeActionsForFile(
+      project,
+      file,
+      subset[0]!.range.start,
+      subset,
+    );
+    expect(actions.map((action) => action.title)).toEqual([
+      'Заменить на $self.field',
+      'Заменить все «$field» на «$self.field» в\u00a0классе ScopeFix',
+      'Подавить правило «implicit-self-field» в методе',
+      'Подавить правило «implicit-self-field» в классе',
+    ]);
+    const classAction = actions[1]!;
+    expect(classAction.edit!.changes![uri]).toHaveLength(2);
+    expect(applyAction(text, classAction)).toBe(
+      [
+        '@CLASS',
+        'ScopeFix',
+        '@OPTIONS',
+        'locals',
+        '@init[]',
+        '  $self.field[1]',
+        '@a[]',
+        '  $self.field',
+        '  ${field}',
+        '  $field[2]',
+        '  $local[1]',
+        '  $local',
+        '@b[]',
+        '# nolint: implicit-self-field',
+        '  $field',
+        '@c[]',
+        '  $self.field',
+        '',
+      ].join('\n'),
+    );
+
+    const sameMethod = getCodeActionsForFile(
+      project,
+      file,
+      diagnostics[0]!.range.start,
+      diagnostics.slice(0, 2),
+    );
+    expect(sameMethod.map((action) => action.title)).toEqual([
+      'Заменить на $self.field',
+      'Заменить все «$field» на «$self.field» в\u00a0методе',
+      'Подавить правило «implicit-self-field» в методе',
+      'Подавить правило «implicit-self-field» в классе',
+    ]);
   });
 
   it('indexes braced paths and nested dynamic variables for navigation', () => {
