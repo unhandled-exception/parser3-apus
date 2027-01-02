@@ -696,6 +696,152 @@ static void test_length_utf8_ascii_scan() {
 	}
 }
 
+static size_t reference_utf8_byte_pos(const XMLByte* srcBegin, const XMLByte* srcEnd, size_t charPos) {
+	const XMLByte* ptr=srcBegin;
+	while(charPos && ptr && ptr<srcEnd) {
+		unsigned int step=lengthUTF8Char(*ptr);
+		if(step>(size_t)(srcEnd-ptr))
+			break;
+		ptr+=step;
+		charPos--;
+	}
+	return ptr-srcBegin;
+}
+
+static bool reference_utf8_char_pos(const XMLByte* srcBegin, const XMLByte* srcEnd, size_t bytePos, size_t& result) {
+	size_t charPos=0;
+	const XMLByte* ptr=srcBegin;
+	const XMLByte* ptrEnd=srcBegin+bytePos;
+	while(ptr && ptr<srcEnd) {
+		unsigned int step=lengthUTF8Char(*ptr);
+		if(step>(size_t)(srcEnd-ptr))
+			return false;
+		ptr+=step;
+		if(ptr>ptrEnd) {
+			result=charPos;
+			return true;
+		}
+		charPos++;
+	}
+	return false;
+}
+
+static std::vector<std::string> reference_utf8_chars(const std::string& text) {
+	std::vector<std::string> result;
+	const XMLByte* begin=(const XMLByte*)text.data();
+	const XMLByte* ptr=begin;
+	const XMLByte* end=begin+text.size();
+	while(ptr<end) {
+		unsigned int step=lengthUTF8Char(*ptr);
+		if(step>(size_t)(end-ptr))
+			break;
+		result.push_back(text.substr((size_t)(ptr-begin), step));
+		ptr+=step;
+	}
+	return result;
+}
+
+static std::string reference_chars_slice(const std::vector<std::string>& chars, size_t from, size_t to) {
+	if(from>=to || from>=chars.size())
+		return std::string();
+	size_t end=std::min(to, chars.size());
+	std::string result;
+	for(size_t i=from; i<end; i++)
+		result+=chars[i];
+	return result;
+}
+
+static std::string reference_right(const std::vector<std::string>& chars, size_t n) {
+	size_t from=n<chars.size() ? chars.size()-n : 0;
+	return reference_chars_slice(chars, from, chars.size());
+}
+
+static void test_utf8_position_fast_paths() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	std::vector<std::string> samples;
+	samples.push_back("");
+	samples.push_back("a");
+	samples.push_back("abcdefgh");
+	samples.push_back(std::string(17, 'a') + "Привет" + "😀 A");
+	samples.push_back("\xED\xA0\x80");
+	samples.push_back("\xF8\x88\x80\x80\x80");
+	samples.push_back("\xFC\x84\x80\x80\x80\x80");
+	samples.push_back("A\xD0");
+	samples.push_back("A\xE2\x80");
+	samples.push_back("ab\xF8\x88\x80\x80");
+	samples.push_back("abc\xFF");
+	for(size_t si=0; si<samples.size(); si++) {
+		const std::string& text=samples[si];
+		const XMLByte* begin=(const XMLByte*)text.data();
+		const XMLByte* end=begin+text.size();
+		for(size_t charPos=0; charPos<=text.size()+2; charPos++)
+			CHECK_EQ(getUTF8BytePos(begin, end, charPos), reference_utf8_byte_pos(begin, end, charPos));
+		for(size_t bytePos=0; bytePos<=text.size()+1; bytePos++) {
+			size_t expected=0;
+			bool expected_ok=reference_utf8_char_pos(begin, end, bytePos, expected);
+			bool threw=false;
+			size_t actual=0;
+			try {
+				actual=getUTF8CharPos(begin, end, bytePos);
+			} catch(const Exception&) {
+				threw=true;
+			}
+			CHECK_EQ(threw, !expected_ok);
+			if(expected_ok && !threw)
+				CHECK_EQ(actual, expected);
+		}
+	}
+	CHECK_EQ(getUTF8BytePos(0, 0, 5), 0u);
+
+	std::vector<std::string> texts=samples;
+	texts.push_back(std::string("A\0B\0C", 5));
+	for(size_t ti=0; ti<texts.size(); ti++) {
+		const std::string& text=texts[ti];
+		std::vector<std::string> chars=reference_utf8_chars(text);
+		bool has_nul=text.find('\0')!=std::string::npos;
+		for(int form=0; form<(has_nul ? 1 : 2); form++) {
+			String value=form ? make_rope_string(text, String::L_CLEAN) : make_cord_string(text, String::L_CLEAN);
+			for(size_t from=0; from<=chars.size()+1; from++) {
+				for(size_t to=from; to<=chars.size()+1; to++) {
+					std::string expected=reference_chars_slice(chars, from, to);
+					CHECK_EQ(bytes(value.mid(utf8, from, to)), expected);
+				}
+			}
+			for(size_t n=0; n<=chars.size()+2; n++)
+				CHECK_EQ(bytes(value.right(utf8, n)), reference_right(chars, n));
+		}
+	}
+
+	String text("abcПриветdef");
+	for(int form=0; form<2; form++) {
+		String value=form ? make_rope_string("abcПриветdef", String::L_CLEAN) : text;
+		CHECK_EQ(value.pos(utf8, String("Привет"), 0), 3u);
+		CHECK_EQ(value.pos(utf8, String("def"), 0), 9u);
+		CHECK_EQ(value.pos(utf8, String("def"), 9), 9u);
+		CHECK_EQ(value.pos(utf8, String("def"), 10), STRING_NOT_FOUND);
+		CHECK_EQ(value.pos(utf8, String("zzz"), 0), STRING_NOT_FOUND);
+		CHECK_EQ(value.pos(utf8, String(""), 0), STRING_NOT_FOUND);
+		CHECK_EQ(value.pos(utf8, String("a"), 100), STRING_NOT_FOUND);
+		CHECK_EQ(value.rpos(utf8, String("Привет"), value.length(utf8)), 3u);
+		CHECK_EQ(value.rpos(utf8, String("def"), value.length(utf8)), 9u);
+		CHECK_EQ(value.rpos(utf8, String("def"), 5), STRING_NOT_FOUND);
+		CHECK_EQ(value.rpos(utf8, String("zzz"), value.length(utf8)), STRING_NOT_FOUND);
+	}
+	String repeated("Hello Привет Hello");
+	for(int form=0; form<2; form++) {
+		String value=form ? make_rope_string("Hello Привет Hello", String::L_CLEAN) : repeated;
+		CHECK_EQ(value.pos(utf8, String("Hello"), 0), 0u);
+		CHECK_EQ(value.pos(utf8, String("Hello"), 1), 13u);
+		CHECK_EQ(value.rpos(utf8, String("Hello"), value.length(utf8)), 13u);
+		CHECK_EQ(value.rpos(utf8, String("Hello"), 12), 0u);
+		CHECK_EQ(value.rpos(utf8, String("Hello"), 13), 13u);
+	}
+	std::string nul_text("A\0B", 3);
+	String with_nul=make_cord_string(nul_text, String::L_CLEAN);
+	CHECK_EQ(with_nul.pos(utf8, String("B"), 0), 2u);
+	CHECK_EQ(with_nul.rpos(utf8, String("B"), with_nul.length(utf8)), 2u);
+}
+
 static void test_utf8_truncated_bounds() {
 	Charset& utf8=pa_charsets.get_direct("UTF-8");
 	struct Truncated_sample {
@@ -2422,6 +2568,7 @@ int main() {
 	run_test("shared_data_and_state_extended", test_shared_data_and_state_extended);
 	run_test("utf8_matrix_and_caches", test_utf8_matrix_and_caches);
 	run_test("length_utf8_ascii_scan", test_length_utf8_ascii_scan);
+	run_test("utf8_position_fast_paths", test_utf8_position_fast_paths);
 	run_test("utf8_truncated_bounds", test_utf8_truncated_bounds);
 	run_test("more_languages_and_whitespace", test_more_languages_and_whitespace);
 	TEST_DONE("apus string core");

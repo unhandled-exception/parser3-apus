@@ -1279,9 +1279,31 @@ int Charset::strcmp_utf8(const String& a, const String& b, const Charset& source
 }
 
 size_t getUTF8BytePos(const XMLByte* srcBegin, const XMLByte* srcEnd, size_t charPos){
+	if(!srcBegin)
+		return 0;
 	const XMLByte* ptr=srcBegin;
-	while(charPos-- && skipUTF8Char(ptr, srcEnd));
-
+	while(charPos && ptr<srcEnd) {
+		if(*ptr<0x80) {
+			while(charPos>=8 && ptr+8<=srcEnd) {
+				uint64_t word;
+				memcpy(&word, ptr, sizeof(word));
+				if(word & 0x8080808080808080ULL)
+					break;
+				ptr+=8;
+				charPos-=8;
+			}
+			while(charPos && ptr<srcEnd && *ptr<0x80) {
+				ptr++;
+				charPos--;
+			}
+			continue;
+		}
+		unsigned int trailingBytes=gUTFBytes[*ptr]+1;
+		if(trailingBytes>(size_t)(srcEnd-ptr))
+			break;
+		ptr+=trailingBytes;
+		charPos--;
+	}
 	return ptr-srcBegin;
 }
 
@@ -1289,7 +1311,33 @@ size_t getUTF8CharPos(const XMLByte* srcBegin, const XMLByte* srcEnd, size_t byt
 	size_t charPos=0;
 	const XMLByte* ptr=srcBegin;
 	const XMLByte* ptrEnd=srcBegin+bytePos;
-	while(skipUTF8Char(ptr, srcEnd)){
+	while(ptr<srcEnd) {
+		if(*ptr<0x80) {
+			// ASCII-серии до ptrEnd считаем пакетно, символ на ptrEnd проверяет шаг ниже
+			while(ptr+8<=srcEnd && ptrEnd-ptr>=8) {
+				uint64_t word;
+				memcpy(&word, ptr, sizeof(word));
+				if(word & 0x8080808080808080ULL)
+					break;
+				ptr+=8;
+				charPos+=8;
+			}
+			while(ptr<ptrEnd && ptr<srcEnd && *ptr<0x80) {
+				ptr++;
+				charPos++;
+			}
+			if(ptr>=srcEnd)
+				break;
+		}
+		unsigned int trailingBytes;
+		if(*ptr<0x80)
+			trailingBytes=1;
+		else {
+			trailingBytes=gUTFBytes[*ptr]+1;
+			if(trailingBytes>(size_t)(srcEnd-ptr))
+				break;
+		}
+		ptr+=trailingBytes;
 		if(ptr>ptrEnd)
 			return charPos;
 		charPos++;
