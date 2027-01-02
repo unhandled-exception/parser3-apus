@@ -685,16 +685,6 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       ? workspace
       : undefined;
 
-  const freshOpenDocument = (
-    uri: string,
-    text: string,
-  ): { workspace: WorkspaceManager; file: IndexedFile; project: ProjectIndex } | undefined => {
-    const usable = usableWorkspace();
-    if (!usable) return undefined;
-    const located = usable.locate(uri);
-    if (!located.file || !located.project || located.file.text !== text) return undefined;
-    return { workspace: usable, file: located.file, project: located.project };
-  };
   const freshFileFor = (
     uri: string,
     text: string,
@@ -1815,8 +1805,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (token.isCancellationRequested) return null;
     let resolveCall: Parameters<typeof getDocumentHighlights>[3];
     let foreachScopes: Parameters<typeof getDocumentHighlights>[4];
-    const fresh = freshOpenDocument(params.textDocument.uri, state.document.getText());
-    if (fresh) {
+    const fresh = freshFileFor(
+      params.textDocument.uri,
+      state.document.getText(),
+      state.parsed,
+    );
+    if (fresh.project) {
       const project = fresh.project;
       const file = fresh.file;
       resolveCall = (call: CallSite) => project.resolveCall(file, call);
@@ -1917,14 +1911,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!state) return { data: [] };
     if (isIgnoredDocument(params.textDocument.uri)) return { data: [] };
     const text = state.document.getText();
-    const localFile = localFileFor(params.textDocument.uri, text, state.parsed);
-    const fresh = freshOpenDocument(params.textDocument.uri, text);
-    if (fresh) {
+    const fresh = freshFileFor(params.textDocument.uri, text, state.parsed);
+    if (fresh.project) {
       return {
         data: computeSemanticTokens(fresh.file, fresh.project, fresh.project.getSnapshot()),
       };
     }
-    return { data: computeLocalSemanticTokens(localFile) };
+    return { data: computeLocalSemanticTokens(localFileFor(params.textDocument.uri, text, state.parsed)) };
   });
 
   connection.onExecuteCommand(() => {
@@ -2425,6 +2418,25 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             if (provisional) {
               sendDiagnostics(provisional.uri, [], { forget: true });
             }
+            const previousUris = new Set<string>();
+            const previousState = publishedDocumentStates.get(canonical);
+            if (previousState) {
+              for (const uri of previousState.aliases) previousUris.add(uri);
+              for (const uri of Object.keys(previousState.textsByUri)) previousUris.add(uri);
+            }
+            for (const uri of [...publishedDiagnostics.keys()]) {
+              const decoded = uri.startsWith('file:') ? canonicalPathFromFileUri(uri) : null;
+              if (
+                decoded &&
+                platformCodec.normalizeForCompare(decoded) ===
+                  platformCodec.normalizeForCompare(canonical)
+              ) {
+                previousUris.add(uri);
+              }
+            }
+            for (const uri of previousUris) {
+              if (!aliases.includes(uri)) sendDiagnostics(uri, [], { forget: true });
+            }
             let primaryDiagnostics: Diagnostic[] = existing?.diagnostics ?? [];
             const nextTexts: Record<string, string> = {};
             if (primaryOpen) {
@@ -2473,6 +2485,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
               }
             }
             workspaceScan.delete(canonical);
+            suspended.delete(canonical);
             const gen = currentDocGenByCanonical.get(canonical) ?? docGenCounter;
             publishedGenByCanonical.set(canonical, gen);
             overlayGenByCanonical.set(canonical, gen);
@@ -2503,14 +2516,18 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             if (!wasOpen && current && provisional) {
               const primary = frozenPrimaryByCanonical.get(canonical) ?? mapper.primaryUriFor(canonical);
               workspace!.removeOpenDocumentOverrideSync(pathToFileURL(canonical).href);
+              suspended.delete(canonical);
               workspaceScan.set(canonical, { uri: primary, diagnostics: current.diagnostics });
               finalScan.set(canonical, { uri: primary, diagnostics: current.diagnostics });
               finalClosed.set(canonical, { diagnostics: current.diagnostics, epoch: scanEpoch });
+              const gen = currentDocGenByCanonical.get(canonical) ?? docGenCounter;
+              publishedGenByCanonical.set(canonical, gen);
+              overlayGenByCanonical.set(canonical, gen);
               publishedDocumentStates.set(canonical, {
                 aliases: [],
                 versionByUri: {},
                 closed: true,
-                docGen: currentDocGenByCanonical.get(canonical) ?? docGenCounter,
+                docGen: gen,
                 sourceUri: current.uri,
                 textsByUri: {},
               });
@@ -2545,6 +2562,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             }
             const diagnostics = collectForFile(disk, meta.project);
             workspace!.removeOpenDocumentOverrideSync(pathToFileURL(canonical).href);
+            suspended.delete(canonical);
             sendDiagnostics(primary, diagnostics, { text: disk.text });
             workspaceScan.set(canonical, { uri: primary, diagnostics });
             finalScan.set(canonical, { uri: primary, diagnostics });

@@ -5680,6 +5680,164 @@ describe('client URI identity FSM and lifecycle', () => {
     }
   });
 
+  it('clears a secondary symlink alias closed during lintWorkspace', async () => {
+    const parent = tmpDir();
+    const realDir = path.join(parent, 'real');
+    const linkDir = path.join(parent, 'link');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.symlinkSync(realDir, linkDir, 'dir');
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 15; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    const targetFile = path.join(realDir, 'target.p');
+    fs.writeFileSync(targetFile, badText('DiskTarget'));
+    for (let i = 0; i < 120; i++) {
+      const suffix = String(i).padStart(3, '0');
+      fs.writeFileSync(path.join(realDir, `f${suffix}.p`), badText(`F${suffix}`));
+    }
+    const canonicalUri = pathToFileURL(targetFile).href;
+    const linkUri = pathToFileURL(path.join(linkDir, 'target.p')).href;
+    const canonicalText = badText('CanonicalBuffer');
+    const linkText = badText('LinkBuffer');
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(linkDir).href, name: 'link' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notifyMany([
+        [
+          'textDocument/didOpen',
+          {
+            textDocument: {
+              uri: canonicalUri,
+              languageId: 'parser3',
+              version: 1,
+              text: canonicalText,
+            },
+          },
+        ],
+        [
+          'textDocument/didOpen',
+          {
+            textDocument: { uri: linkUri, languageId: 'parser3', version: 1, text: linkText },
+          },
+        ],
+      ]);
+      await client.waitForDiagnostics(canonicalUri, (items) =>
+        items.some((item: any) => item.message.includes('CanonicalBuffer')),
+      );
+      await client.waitForDiagnostics(linkUri, (items) =>
+        items.some((item: any) => item.message.includes('LinkBuffer')),
+      );
+      const scan = client.startRequest('parser3-apus/lintWorkspace', {});
+      await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      client.notify('textDocument/didClose', { textDocument: { uri: linkUri } });
+      const scanResult = await scan.response;
+      expect(scanResult.error).toBeUndefined();
+      expect(scanResult.result.cancelled).toBe(false);
+      await client.waitForDiagnostics(linkUri, (items) => items.length === 0);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(client.latestDiagnostics(linkUri)).toEqual([]);
+      expect(
+        (client.latestDiagnostics(canonicalUri) ?? []).some(
+          (item: any) => item.code === 'missing-locals',
+        ),
+      ).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('uses project semantic tokens and highlights for changed buffers during lintWorkspace', async () => {
+    const dir = tmpDir();
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 15; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    fs.writeFileSync(
+      path.join(dir, 'lib.p'),
+      '@CLASS\nLib\n@run[a]\n  $result[$a]\n',
+    );
+    for (let i = 0; i < 120; i++) {
+      const suffix = String(i).padStart(3, '0');
+      fs.writeFileSync(path.join(dir, `f${suffix}.p`), badText(`F${suffix}`));
+    }
+    const mainFile = path.join(dir, 'main.p');
+    const initialText = '@USE\nlib.p\n@main[]\n  $result[ok]\n';
+    fs.writeFileSync(mainFile, initialText);
+    const mainUri = pathToFileURL(mainFile).href;
+    const changedText = [
+      '@USE',
+      'lib.p',
+      '@main[]',
+      '  $lValue[1]',
+      '  ^Lib:run[$lValue]',
+      '  ^void:sql{select 1}',
+      '',
+    ].join('\n');
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: mainUri, languageId: 'parser3', version: 1, text: initialText },
+      });
+      const scan = client.startRequest('parser3-apus/lintWorkspace', {});
+      await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      client.notify('textDocument/didChange', {
+        textDocument: { uri: mainUri, version: 2 },
+        contentChanges: [{ text: changedText }],
+      });
+      const freshTokens = await client.request('textDocument/semanticTokens/full', {
+        textDocument: { uri: mainUri },
+      });
+      const freshHighlights = await client.request('textDocument/documentHighlight', {
+        textDocument: { uri: mainUri },
+        position: { line: 4, character: 7 },
+      });
+      expect(freshTokens.result.data.length).toBeGreaterThan(0);
+      expect(Array.isArray(freshHighlights.result)).toBe(true);
+      expect(freshHighlights.result.length).toBeGreaterThan(0);
+      const scanResult = await scan.response;
+      expect(scanResult.error).toBeUndefined();
+      expect(scanResult.result.cancelled).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const settledTokens = await client.request('textDocument/semanticTokens/full', {
+        textDocument: { uri: mainUri },
+      });
+      const settledHighlights = await client.request('textDocument/documentHighlight', {
+        textDocument: { uri: mainUri },
+        position: { line: 4, character: 7 },
+      });
+      expect(freshTokens.result.data).toEqual(settledTokens.result.data);
+      expect(freshHighlights.result).toEqual(settledHighlights.result);
+    } finally {
+      await client.close();
+    }
+  });
+
 });
 
 describe('diagnostic settings', () => {
