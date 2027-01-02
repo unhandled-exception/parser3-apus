@@ -234,6 +234,22 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     url: platformUrl,
   });
   let clientRootEntries: Array<{ uri: string; canonicalPath: string }> = [];
+  let appliedRootsSnapshot = new Map<string, string[]>();
+  let pendingRootTransitions = new Map<
+    string,
+    { from: string[]; to: string[] }
+  >();
+  const rootsByCanonicalRoot = (
+    entries: Array<{ uri: string; canonicalPath: string }>,
+  ): Map<string, string[]> => {
+    const result = new Map<string, string[]>();
+    for (const entry of entries) {
+      const list = result.get(entry.canonicalPath) ?? [];
+      list.push(entry.uri);
+      result.set(entry.canonicalPath, list);
+    }
+    return result;
+  };
   const canonicalPathForUri = (uri: string): string | null => {
     const fsPath = uriToWorkspacePath(uri);
     return fsPath ? canonicalPath(fsPath) : null;
@@ -1244,6 +1260,20 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
     clientRootEntries = nextClientRoots;
     mapper.setClientRoots(clientRootEntries);
+    const previousApplied = appliedRootsSnapshot;
+    const nextApplied = rootsByCanonicalRoot(clientRootEntries);
+    const allCanonicalRoots = new Set([
+      ...previousApplied.keys(),
+      ...nextApplied.keys(),
+    ]);
+    pendingRootTransitions = new Map();
+    for (const canonicalRoot of allCanonicalRoots) {
+      const from = previousApplied.get(canonicalRoot) ?? [];
+      const to = nextApplied.get(canonicalRoot) ?? [];
+      if (JSON.stringify(from) !== JSON.stringify(to)) {
+        pendingRootTransitions.set(canonicalRoot, { from, to });
+      }
+    }
     const oldRoots = roots;
     const nextRoots = normalizeRoots(
       clientRootEntries
@@ -1296,6 +1326,14 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             sendDiagnostics(uri, [], { forget: true });
           }
         }
+        for (const [canonical, entry] of [...suspended]) {
+          const nextUri = mapper.primaryUriFor(canonical);
+          if (nextUri !== entry.uri) {
+            suspended.set(canonical, { ...entry, uri: nextUri });
+          }
+        }
+        appliedRootsSnapshot = nextApplied;
+        pendingRootTransitions = new Map();
         if (shuttingDown) return;
         if (workspaceMutationVersion === version) metadataDirty = false;
         workspaceSettled = true;
@@ -1314,6 +1352,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
     clientRootEntries = clientRootEntriesFromInitialize(params);
     mapper.setClientRoots(clientRootEntries);
+    appliedRootsSnapshot = rootsByCanonicalRoot(clientRootEntries);
     roots = normalizeRoots(clientRootEntries.map((entry) => uriToWorkspacePath(entry.uri)));
     diagnosticRules = parseDiagnosticRuleSettings(params.initializationOptions);
     methodDocMarkerClassPrefixes = parseMethodDocMarkerClassPrefixes(
@@ -1490,6 +1529,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const uri = doc.uri;
     const canonical = canonicalPathForUri(uri);
     mapper.noteOpen(uri, canonical);
+    if (canonical && lintWorkspaceActive) openedDuringScan.add(canonical);
     if (canonical) {
       const scanned = workspaceScan.get(canonical);
       if (scanned) {
@@ -2208,11 +2248,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   );
 
   let lintWorkspaceActive = false;
+  const openedDuringScan = new Set<string>();
   connection.onRequest(
     'parser3-apus/lintWorkspace',
     async (_params: unknown, token): Promise<WorkspaceLintResult> => {
       if (lintWorkspaceActive) return cancelledWorkspaceLintResult();
       lintWorkspaceActive = true;
+      openedDuringScan.clear();
       try {
         return await enqueueStateTask(async (): Promise<WorkspaceLintResult> => {
           if (!workspace) {
@@ -2384,10 +2426,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
                   text,
                   parse: state.parsed,
                 };
-                if (alias !== provisional?.uri || existing === undefined) {
-                  primaryDiagnostics = collectForFile(file, meta.project);
-                  sendDiagnostics(alias, primaryDiagnostics, { text });
-                }
+                primaryDiagnostics = collectForFile(file, meta.project);
+                sendDiagnostics(alias, primaryDiagnostics, { text });
               } else {
                 const indexed = workspace!.findFileByUri(pathToFileURL(canonical).href);
                 const file: IndexedFile = {
@@ -2504,7 +2544,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
                   targetIndex: entries.length,
                 };
               const openAliases = mapper.openUrisFor(canonical);
-              const wasOpen = openAtStart.has(canonical);
+              const wasOpen =
+                openAtStart.has(canonical) || openedDuringScan.has(canonical);
               const finalResult =
                 openAliases.length > 0
                   ? publishAliasesForOpen(canonical, meta, fileResult)

@@ -1252,21 +1252,23 @@ async function main() {
         repeats,
       );
       console.log(`mapping locations: items=${mappingItems.length}`);
+      const editForMapping = getRenameEdits(
+        workspace,
+        file.uri,
+        ordinaryTarget.position,
+        'renamedBenchmarkIdentifier',
+      );
       const mappingEdits = await measure(
         'map client URIs (WorkspaceEdit keys)',
         () => {
-          const edit = getRenameEdits(
-            workspace,
-            file.uri,
-            ordinaryTarget.position,
-            'renamedBenchmarkIdentifier',
+          if ('error' in editForMapping) return [];
+          return Object.keys(editForMapping.edit.changes ?? {}).map((uri) =>
+            benchmarkMapper.toClientUri({ uri }),
           );
-          if ('error' in edit) return 0;
-          return Object.keys(edit.edit.changes ?? {}).length;
         },
         repeats,
       );
-      console.log(`mapping edits: keys=${mappingEdits}`);
+      console.log(`mapping edits: keys=${mappingEdits.length}`);
     }
 
     let referenceTarget;
