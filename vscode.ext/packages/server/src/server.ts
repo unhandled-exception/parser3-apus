@@ -342,7 +342,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
     return result;
   };
-  // Внешние и таймерные задачи обязаны проходить через FIFO-очередь целиком;
+  // Внешние и таймерные задачи обязаны проходить через FIFO-очередь целиком;
   // внутри уже выполняющейся FIFO-задачи workspace обновляется напрямую.
   const runWorkspaceTask = <T>(task: () => Promise<T>): Promise<T> => {
     const execute = async (): Promise<T> => {

@@ -431,7 +431,7 @@ export function canonicalPath(filePath: string): string {
   } catch {
     // Отсутствующий файл наследует canonical-идентичность глубочайшего
     // существующего предка, чтобы новый файл под symlink-корнем сохранял
-    // идентичность до и после сохранения.
+    // идентичность до и после сохранения.
   }
   let current = resolved;
   const tail: string[] = [];
@@ -3447,7 +3447,7 @@ export class ProjectIndex {
   ): OrmFieldDeclaration | undefined {
     return this.ormFields.find(
       (declaration) =>
-        declaration.file === file &&
+        declaration.file.path === file.path &&
         offset >= declaration.range.start &&
         offset <= declaration.range.end,
     );

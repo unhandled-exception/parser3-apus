@@ -78,7 +78,7 @@ export class DocumentManager {
     return this.docs.get(uri)?.version;
   }
 
-  /** Вернуть документ и разбор, синхронно разобрав буфер при необходимости. */
+  /** Вернуть документ и разбор, синхронно разобрав буфер при необходимости. */
   ensureParsed(
     uri: string,
     options: EnsureParsedOptions = {},

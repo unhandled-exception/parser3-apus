@@ -2399,6 +2399,23 @@ describe('LSP server over stdio', () => {
         position: { line: 4, character: 8 },
       });
       expect(hover.result.contents.value).toContain('Вид: ORM-поле');
+      const changedText = `${text}# changed\n`;
+      client.notify('textDocument/didChange', {
+        textDocument: { uri, version: 2 },
+        contentChanges: [{ text: changedText }],
+      });
+      const freshHover = await client.request('textDocument/hover', {
+        textDocument: { uri },
+        position: { line: 4, character: 8 },
+      });
+      expect(freshHover.result.contents.value).toContain('Вид: ORM-поле');
+      const freshReferences = await client.request('textDocument/references', {
+        textDocument: { uri },
+        position: { line: 4, character: 8 },
+        context: { includeDeclaration: true },
+      });
+      expect(Array.isArray(freshReferences.result)).toBe(true);
+      expect(freshReferences.result.length).toBeGreaterThan(0);
     } finally {
       await client.close();
     }

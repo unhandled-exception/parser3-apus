@@ -27,7 +27,7 @@ A PR that changes a hot path without before/after numbers is not ready for revie
 Для сабтикетов эпика #786 baseline снимается на фиксированном commit ветки
 `feature/786-vscode-epic`, указанном в тикете/PR (для #806 — `8dd050cb4`), а
 не на `apus-dev`: PR сабтикета не запускает CI и платформенный stage, их
-прогоняет финальный PR эпика в `apus-dev`. `benchmark:lsp` поддерживает
+прогоняет финальный PR эпика в `apus-dev`. `benchmark:lsp` поддерживает
 `BENCH_DIST_ROOT` — корень старого checkout `vscode.ext` со всеми
 `packages/*/dist` (включая `packages/server/dist/parser3-apus-lsp.js`); один и
 тот же скрипт запускается против старого и нового `dist`, а при отсутствии
