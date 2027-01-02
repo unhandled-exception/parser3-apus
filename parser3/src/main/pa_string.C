@@ -10,6 +10,7 @@
 #include "pa_table.h"
 #include "pa_dictionary.h"
 #include "pa_charset.h"
+#include "pa_common.h"
 #include "pa_vregex.h"
 
 volatile const char * IDENT_PA_STRING_C="$Id: pa_string.C,v 1.296 2026/12/26 02:57:07 moko Exp $" IDENT_PA_STRING_H;
@@ -735,6 +736,39 @@ const String& String::escape(Charset& source_charset) const {
 			result.langs.append(result.body, langs, langs_offset, length); \
 			result.body.append_strdup_know_length(from_cstr, length);
 
+// плоский результат replace собирает языковые фрагменты по уже записанной длине,
+// повторяя Languages::append/appendHelper без промежуточного String::Body
+#define REPLACE_APPEND_LANGS(dest, current_length, src, aoffset, alength) \
+	do { \
+		assert(alength); \
+		if(!(dest).langs) { \
+			if((src).opt.is_not_just_lang) \
+				(dest).langs=CORD_substr((src).langs, aoffset, alength, 0); \
+			else \
+				(dest).opt.lang=(src).opt.lang; \
+		} else if(!(dest).opt.is_not_just_lang && !(src).opt.is_not_just_lang && (dest).opt.lang==(src).opt.lang) { \
+		} else if((dest).opt.is_not_just_lang) { \
+			CORD target=(src).opt.is_not_just_lang ? CORD_substr((src).langs, aoffset, alength, 0) : CORD_chars((char)(src).opt.lang, alength); \
+			(dest).langs=CORD_cat((dest).langs, target); \
+		} else { \
+			assert(current_length); \
+			CORD target=(src).opt.is_not_just_lang ? CORD_substr((src).langs, aoffset, alength, 0) : CORD_chars((char)(src).opt.lang, alength); \
+			(dest).langs=CORD_cat(CORD_chars((char)(dest).opt.lang, current_length), target); \
+		} \
+	} while(0)
+
+#define REPLACE_APPEND_HELPER(dest, current_length, src, length_helper) \
+	do { \
+		if(!(dest).langs) { \
+			(dest).langs=(src).langs; \
+			if((dest).opt.is_not_just_lang && !CORD_IS_STRING((dest).langs)) \
+				CORD_concatenation_protect((dest).langs); \
+		} else if(!(src).opt.is_not_just_lang) \
+			(dest).append(current_length, (src).opt.lang, length_helper); \
+		else \
+			(dest).append(current_length, (src).langs); \
+	} while(0)
+
 const String& String::replace(const Dictionary& dict) const {
 	if(!dict.count() || is_empty())
 		return *this;
@@ -747,18 +781,62 @@ const String& String::replace(const Dictionary& dict) const {
 		// optimized simple case
 
 		Dictionary::Subst subst=dict.get(0);
-		while(const char* p=strstr(prematch_begin, subst.from)) {
+		const String* b=subst.to;
+		// два прохода по исходной строке: подсчёт итоговой длины и сборка в один GC-буфер
+		size_t old_length=length();
+		size_t to_length=b ? b->length() : 0;
+		size_t result_length=old_length;
+		size_t matches=0;
+		const char* p=old_cstr;
+		while(const char* found=strstr(p, subst.from)) {
+			result_length+=to_length;
+			result_length-=subst.from_length;
+			p=found+subst.from_length;
+			matches++;
+		}
+		if(!matches)
+			return *this;
+
+		const char* b_data=b ? b->cstr() : 0;
+		char* new_cstr=new(PointerFreeGC) char[result_length+1];
+		char* new_ptr=new_cstr;
+		size_t new_length=0;
+		while(const char* found=strstr(prematch_begin, subst.from)) {
 			// prematch
-			if(size_t prematch_length=p-prematch_begin) {
-				STRING_APPEND(result, prematch_begin, langs, prematch_begin-old_cstr, prematch_length)
+			if(size_t prematch_length=found-prematch_begin) {
+				REPLACE_APPEND_LANGS(result.langs, new_length, langs, prematch_begin-old_cstr, prematch_length);
+				memcpy(new_ptr, prematch_begin, prematch_length);
+				new_ptr+=prematch_length;
+				new_length+=prematch_length;
 			}
 
 			// match
-			prematch_begin=p+subst.from_length;
-
-			if(const String* b=subst.to) // are there any b?
-				result<<*b;
+			prematch_begin=found+subst.from_length;
+			if(b) {
+				REPLACE_APPEND_HELPER(result.langs, new_length, b->langs, to_length);
+				memcpy(new_ptr, b_data, to_length);
+				new_ptr+=to_length;
+				new_length+=to_length;
+			}
 		}
+
+		// postmatch
+		if(size_t postmatch_length=old_cstr+old_length-prematch_begin) {
+			REPLACE_APPEND_LANGS(result.langs, new_length, langs, prematch_begin-old_cstr, postmatch_length);
+			memcpy(new_ptr, prematch_begin, postmatch_length);
+			new_ptr+=postmatch_length;
+			new_length+=postmatch_length;
+		}
+
+		*new_ptr='\0';
+		assert(new_length==result_length);
+		if(memchr(new_cstr, 0, result_length))
+			result.body=pa_body_from_chars(new_cstr, result_length);
+		else
+			result.body=String::Body(String::C(new_cstr, result_length));
+
+		ASSERT_STRING_INVARIANT(result);
+		return result;
 
 	} else {
 

@@ -1,0 +1,22 @@
+Content-Type: text/html
+Content-Length: 478
+
+pair-multi: [a+b+c+]
+overlap-even: [bb]
+overlap-odd: [ba]
+grow-no-rescan: [aa]
+grow-prefix: [yx]
+long-miss: [abc]
+long-equal: [X]
+cyr: [Привет, друг!]
+empty-from-pair: [Привет, мир!]
+delete: [abc]
+table-first: [X Y bY]
+empty-table: [Привет, мир!]
+empty-from-table: Exception type: parser.runtime,
+Source: replace,
+Comment: dictionary table 'from' column elements must not be empty
+nul-len: [3]
+nul-preserved: yes
+nul-to-len: [5]
+nul-to-preserved: yes
