@@ -2445,6 +2445,58 @@ static void test_transcode_and_unescape_fast_paths() {
 	CHECK_EQ(std::string(unescaped, out_length), nul_input);
 }
 
+static void test_escape_fast_paths() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+	CHECK_EQ(bytes(Charset::escape(String::C("A b/?", 5), utf8)), std::string("A%20b/%3F"));
+	CHECK_EQ(bytes(Charset::escape(String::C("A\0B", 3), utf8)), std::string("A?B"));
+	CHECK_EQ(bytes(Charset::escape(String::C("😀", 4), utf8)), std::string("%uD83D%uDE00"));
+	std::string line_sep("\xE2\x80\xA8", 3);
+	CHECK_EQ(bytes(Charset::escape(String::C(line_sep.data(), line_sep.size()), utf8)), std::string("%u2028"));
+	std::string malformed("\xED\xA0\x80", 3);
+	CHECK_EQ(bytes(Charset::escape(String::C(malformed.data(), malformed.size()), utf8)), std::string("%uD800"));
+	std::string truncated("A\xD0", 2);
+	CHECK_EQ(bytes(Charset::escape(String::C(truncated.data(), truncated.size()), utf8)), std::string("A"));
+
+	std::string unit="a b/?";
+	unit.push_back('\0');
+	unit+="Привет";
+	unit+="😀";
+	unit+="\n\t<>";
+	unit+=line_sep;
+	String::C unit_out=Charset::escape(String::C(unit.data(), unit.size()), utf8);
+	std::string long_utf8;
+	for(int i=0; i<150; i++)
+		long_utf8+=unit;
+	CHECK(long_utf8.size()>1024);
+	String::C long_out=Charset::escape(String::C(long_utf8.data(), long_utf8.size()), utf8);
+	std::string expected;
+	for(int i=0; i<150; i++)
+		expected+=bytes(unit_out);
+	CHECK_EQ(bytes(long_out), expected);
+
+	std::string win_one_str("\xCF", 1);
+	std::string win_one_escaped=bytes(Charset::escape(String::C(win_one_str.data(), win_one_str.size()), win1251));
+	std::string win_short(256, '\xCF');
+	String::C win_short_out=Charset::escape(String::C(win_short.data(), win_short.size()), win1251);
+	std::string expected_win_short;
+	for(int i=0; i<256; i++)
+		expected_win_short+=win_one_escaped;
+	CHECK_EQ(bytes(win_short_out), expected_win_short);
+
+	std::string win="Привет мир 123";
+	String::C win_out=Charset::escape(String::C(win.data(), win.size()), win1251);
+	std::string long_win;
+	for(int i=0; i<100; i++)
+		long_win+=win;
+	CHECK(long_win.size()>1024);
+	String::C long_win_out=Charset::escape(String::C(long_win.data(), long_win.size()), win1251);
+	std::string expected_win;
+	for(int i=0; i<100; i++)
+		expected_win+=bytes(win_out);
+	CHECK_EQ(bytes(long_win_out), expected_win);
+}
+
 static void test_unescape_nul() {
 	Charset& utf8=pa_charsets.get_direct("UTF-8");
 
@@ -2720,6 +2772,7 @@ int main() {
 	run_test("taint_conversion", test_taint_conversion);
 	run_test("nul_contract", test_nul_contract);
 	run_test("unescape_nul", test_unescape_nul);
+	run_test("escape_fast_paths", test_escape_fast_paths);
 	run_test("transcode_and_unescape_fast_paths", test_transcode_and_unescape_fast_paths);
 	run_test("shared_data_and_state", test_shared_data_and_state);
 	run_test("shared_data_and_state_extended", test_shared_data_and_state_extended);

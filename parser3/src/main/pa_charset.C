@@ -674,6 +674,30 @@ String::C Charset::escape(const String::C src, const Charset& source_charset){
 	if(!src.length)
 		return String::C("", 0);
 
+	// короткие строки экранируем в стек одним проходом, без предрасчёта длины:
+	// для UTF-8 максимум 3 байта на входной, для табличных charset-ов до 12
+	if(source_charset.isUTF8()) {
+		const int stack_limit=1024;
+		if(src.length<=stack_limit) {
+			XMLByte stack_body[stack_limit*3+1];
+			size_t output_length=escape_UTF8((const XMLByte*)src.str, src.length, stack_body);
+			XMLByte* dest_body=new(PointerFreeGC) XMLByte[output_length+1];
+			memcpy(dest_body, stack_body, output_length);
+			dest_body[output_length]=0;
+			return String::C((char*)dest_body, output_length);
+		}
+	} else {
+		const int stack_limit=256;
+		if(src.length<=stack_limit) {
+			XMLByte stack_body[stack_limit*12+1];
+			size_t output_length=escape((const XMLByte*)src.str, src.length, stack_body, source_charset.tables);
+			XMLByte* dest_body=new(PointerFreeGC) XMLByte[output_length+1];
+			memcpy(dest_body, stack_body, output_length);
+			dest_body[output_length]=0;
+			return String::C((char*)dest_body, output_length);
+		}
+	}
+
 	size_t dest_calculated_length=calc_escaped_length(src, source_charset);
 	XMLByte *dest_body=new(PointerFreeGC) XMLByte[dest_calculated_length+1/*terminator*/];
 
