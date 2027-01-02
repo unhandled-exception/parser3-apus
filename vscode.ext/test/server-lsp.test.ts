@@ -1160,6 +1160,114 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('closes an external document and restores disk state for navigation, symbols and diagnostics', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const vendor = path.join(parent, 'vendor', 'lib');
+    fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'site'), { recursive: true });
+    fs.mkdirSync(vendor, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        project: {
+          documentRoot: 'site',
+          classPathRoots: ['/../../vendor'],
+          include: [],
+          exclude: [],
+        },
+      }),
+    );
+    const page = path.join(dir, 'site', 'page.p');
+    const pageText = '@USE\nlib/vendor_foo.p\n@main[]\n^VendorFoo:diskMethod[]\n';
+    fs.writeFileSync(page, pageText);
+    const external = path.join(vendor, 'vendor_foo.p');
+    const diskText = '@CLASS\nVendorFoo\n@diskMethod[]\n  $result[disk]\n';
+    fs.writeFileSync(external, diskText);
+    const pageUri = pathToFileURL(page).href;
+    const externalUri = pathToFileURL(fs.realpathSync(external)).href;
+    const unsavedText = [
+      '@CLASS',
+      'VendorUnsaved',
+      '@OPTIONS',
+      'locals',
+      '@unsavedMethod[]',
+      '  $result[$missing]',
+      '',
+    ].join('\n');
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('undefined-local') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: pageUri, languageId: 'parser3', version: 1, text: pageText },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: {
+          uri: externalUri,
+          languageId: 'parser3',
+          version: 1,
+          text: unsavedText,
+        },
+      });
+      await client.waitForDiagnostics(externalUri, (items) =>
+        items.some((item: any) => item.code === 'undefined-local'),
+      );
+      let openSymbols: any[] = [];
+      for (let i = 0; i < 50; i++) {
+        const response = await client.request('workspace/symbol', { query: 'unsavedMethod' });
+        openSymbols = Array.isArray(response.result) ? response.result : [];
+        if (openSymbols.length > 0) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(openSymbols.length).toBeGreaterThan(0);
+
+      client.notify('textDocument/didClose', { textDocument: { uri: externalUri } });
+      let restored = false;
+      for (let i = 0; i < 50; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        const unsavedSymbols = await client.request('workspace/symbol', {
+          query: 'unsavedMethod',
+        });
+        const definition = await client.request('textDocument/definition', {
+          textDocument: { uri: pageUri },
+          position: offsetToPosition(pageText, pageText.indexOf('diskMethod') + 1),
+        });
+        if (
+          Array.isArray(unsavedSymbols.result) &&
+          unsavedSymbols.result.length === 0 &&
+          Array.isArray(definition.result) &&
+          definition.result.some((loc: { uri: string }) => loc.uri === externalUri)
+        ) {
+          restored = true;
+          break;
+        }
+      }
+      expect(restored).toBe(true);
+      const hover = await client.request('textDocument/hover', {
+        textDocument: { uri: pageUri },
+        position: offsetToPosition(pageText, pageText.indexOf('diskMethod') + 1),
+      });
+      expect(hover.result).not.toBeNull();
+      expect(JSON.stringify(hover.result)).not.toContain('unsaved');
+      const lint = await client.request('parser3-apus/lintFile', { uri: externalUri });
+      expect(lint.result?.diagnostics ?? []).not.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: 'undefined-local' }),
+        ]),
+      );
+    } finally {
+      await client.close();
+    }
+  });
+
   it('watches reachable external targets and reloads the workspace index', async () => {
     const parent = tmpDir();
     const dir = path.join(parent, 'project');

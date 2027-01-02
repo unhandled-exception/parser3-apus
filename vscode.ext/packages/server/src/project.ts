@@ -4974,6 +4974,13 @@ export class ProjectIndex {
     return this.files.get(canonicalPath(uriOrPath));
   }
 
+  hasOpenDocumentOverride(uriOrPath: string): boolean {
+    const filePath = uriOrPath.startsWith('file://')
+      ? canonicalUriPath(uriOrPath)
+      : canonicalPath(uriOrPath);
+    return Boolean(filePath && this.overlays.has(filePath));
+  }
+
   isIgnoredPath(filePath: string, isDirectory = false): boolean {
     return this.gitignore.isIgnored(filePath, isDirectory);
   }
@@ -8368,11 +8375,17 @@ export class WorkspaceManager {
   async closeDocumentAsync(uri: string, isCancelled?: CancellationCheck): Promise<void> {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
-    const project = this.findProjectForPath(filePath);
-    if (project) {
-      await project.removeOpenDocumentOverrideAsync(uri, isCancelled);
-      this.refreshAllFiles();
+    const containsDocument = (candidate: ProjectIndex): boolean =>
+      candidate.getFile(filePath) !== undefined || candidate.hasOpenDocumentOverride(uri);
+    const primary = this.findProjectForPath(filePath) ?? this.projects.find(containsDocument);
+    if (!primary) return;
+    const targets = this.projects.filter(
+      (candidate) => candidate === primary || containsDocument(candidate),
+    );
+    for (const target of targets) {
+      await target.removeOpenDocumentOverrideAsync(uri, isCancelled);
     }
+    this.refreshAllFiles();
   }
 
   getFileForUri(uri: string): IndexedFile | undefined {
