@@ -895,6 +895,19 @@ const String::C Charset::transcodeToUTF8(const String::C src) const {
 }
 
 static XMLCh change_case_UTF8(const XMLCh src, const Charset::UTF8CaseTable& table) {
+	if(src<0x80) {
+		XMLCh result=src;
+		if(&table==&UTF8CaseToUpper) {
+			if(result>='a' && result<='z')
+				result-=32;
+			return result;
+		}
+		if(&table==&UTF8CaseToLower) {
+			if(result>='A' && result<='Z')
+				result+=32;
+			return result;
+		}
+	}
 	int lo = 0;
 	int hi = table.size - 1;
 	while(lo<=hi) {

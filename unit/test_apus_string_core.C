@@ -649,6 +649,27 @@ static void test_utf8_matrix_and_caches() {
 
 	// Astral-символы с регистром (Deseret U+10400) остаются как есть:
 	// таблицы change_case UTF-16 не покрывают кодовые точки выше U+FFFF.
+	String ascii_edges("AZaz@[`{");
+	CHECK_EQ(bytes(ascii_edges.change_case(utf8, String::CC_UPPER)), std::string("AZAZ@[`{"));
+	CHECK_EQ(bytes(ascii_edges.change_case(utf8, String::CC_LOWER)), std::string("azaz@[`{"));
+	std::string nul_case_text("A\0B", 3);
+	String nul_case=make_cord_string(nul_case_text, String::L_CLEAN);
+	CHECK_EQ(bytes(nul_case.change_case(utf8, String::CC_UPPER)), std::string("A?B"));
+	CHECK_EQ(bytes(nul_case.change_case(utf8, String::CC_LOWER)), std::string("a?b"));
+	std::string ascii_all;
+	std::string expected_upper_all;
+	std::string expected_lower_all;
+	for(int byte=0; byte<128; byte++) {
+		char c=(char)byte;
+		ascii_all.push_back(c);
+		char up=(byte>='a' && byte<='z') ? (char)(byte-32) : c;
+		char low=(byte>='A' && byte<='Z') ? (char)(byte+32) : c;
+		expected_upper_all.push_back(byte ? up : '?');
+		expected_lower_all.push_back(byte ? low : '?');
+	}
+	String ascii_all_string=make_cord_string(ascii_all, String::L_CLEAN);
+	CHECK_EQ(bytes(ascii_all_string.change_case(utf8, String::CC_UPPER)), expected_upper_all);
+	CHECK_EQ(bytes(ascii_all_string.change_case(utf8, String::CC_LOWER)), expected_lower_all);
 	String astral_cased("𐐀𐐨");
 	CHECK_EQ(astral_cased.length(utf8), 2u);
 	CHECK_EQ(bytes(astral_cased.change_case(utf8, String::CC_UPPER)), bytes(astral_cased));
@@ -1061,6 +1082,12 @@ static void test_string_extended() {
 	XMLByte tiny[1]={ 0 };
 	change_case_UTF8(in_bytes, 2, tiny, 1, UTF8CaseToUpper);
 	CHECK_EQ(tiny[0], 'A'); // цикл останавливается на outEnd, хвост не меняется
+	Charset::UTF8CaseTable::Rec custom_records[]={{0x61, 0x41}, {0x62, 0x42}};
+	Charset::UTF8CaseTable custom_table={2, custom_records};
+	XMLByte custom_in[]={'a', 'b', 'c'};
+	XMLByte custom_out[3]={0, 0, 0};
+	change_case_UTF8(custom_in, 3, custom_out, 3, custom_table);
+	CHECK_EQ(std::string((const char*)custom_out, 3), std::string("ABc"));
 
 	String escaped_src("a<b>");
 	CHECK_EQ(bytes(escaped_src.escape(utf8)), bytes(Charset::escape(escaped_src, utf8)));
