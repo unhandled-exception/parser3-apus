@@ -1027,7 +1027,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       publishedGenByCanonical.set(canonical, snapshot.docGen);
       return;
     }
-    // Non-file documents (untitled) use their exact URI as the key.
+    // Non-file документы (untitled) используют точный URI как ключ.
     for (const buffer of snapshot.buffers) {
       const state = documents.ensureParsed(buffer.uri, { notify: false });
       if (state) {
@@ -1576,7 +1576,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       notify: false,
       ...(canonical ? { canonicalPath: canonical } : {}),
     });
-    if (!live || !workspaceBusy) await ensureMetadataFresh();
+    if (!live && !workspaceBusy) await ensureMetadataFresh();
     if (token.isCancellationRequested) return [];
     const fresh = live
       ? freshFileFor(uri, live.document.getText(), live.parsed)
@@ -1603,7 +1603,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       notify: false,
       ...(canonical ? { canonicalPath: canonical } : {}),
     });
-    if (!live || !workspaceBusy) await ensureMetadataFresh();
+    if (!live && !workspaceBusy) await ensureMetadataFresh();
     if (token.isCancellationRequested) return [];
     const fresh = live
       ? freshFileFor(uri, live.document.getText(), live.parsed)
@@ -1711,7 +1711,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       notify: false,
       ...(canonical ? { canonicalPath: canonical } : {}),
     });
-    if (!live || !workspaceBusy) await ensureMetadataFresh();
+    if (!live && !workspaceBusy) await ensureMetadataFresh();
     if (token.isCancellationRequested) return null;
     const fresh = live ? freshFileFor(uri, live.document.getText(), live.parsed) : undefined;
     if (fresh && !fresh.project) return null;
@@ -1735,7 +1735,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       notify: false,
       ...(canonical ? { canonicalPath: canonical } : {}),
     });
-    if (!live || !workspaceBusy) await ensureMetadataFresh();
+    if (!live && !workspaceBusy) await ensureMetadataFresh();
     if (token.isCancellationRequested) return null;
     const fresh = live ? freshFileFor(uri, live.document.getText(), live.parsed) : undefined;
     if (fresh && !fresh.project) return null;
@@ -1839,7 +1839,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (token.isCancellationRequested) return [];
     await workspaceReady;
     if (token.isCancellationRequested) return [];
-    if (!workspaceBusy) await ensureMetadataFresh();
+    if (!documents.has(uri) && !workspaceBusy) await ensureMetadataFresh();
     if (token.isCancellationRequested) return [];
     if (isIgnoredDocument(uri)) return [];
     const state = documents.ensureParsed(uri, {
@@ -1851,14 +1851,28 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const fresh = freshFileFor(uri, text, state.parsed);
     const context = requestContext(uri);
     if (fresh.project) {
-      return getDocumentLinks(fresh.file, fresh.project).map((link) =>
-        link.target ? { ...link, target: mapOutgoingUri(link.target, context) } : link,
-      );
+      return getDocumentLinks(fresh.file, fresh.project).map((link) => {
+        if (!link.target) return link;
+        const canonical = canonicalPathFromFileUri(link.target);
+        return {
+          ...link,
+          target: canonical
+            ? mapper.toClientUri({ canonicalPath: canonical }, context)
+            : link.target,
+        };
+      });
     }
     if (workspace?.locate(uri).project) return [];
-    return getLocalDocumentLinks(localFileFor(uri, text, state.parsed)).map((link) =>
-      link.target ? { ...link, target: mapOutgoingUri(link.target, context) } : link,
-    );
+    return getLocalDocumentLinks(localFileFor(uri, text, state.parsed)).map((link) => {
+      if (!link.target) return link;
+      const decoded = canonicalPathFromFileUri(link.target);
+      if (!decoded) return link;
+      const canonical = canonicalPath(decoded);
+      return {
+        ...link,
+        target: mapper.toClientUri({ canonicalPath: canonical }, context),
+      };
+    });
   });
 
   connection.onDocumentSymbol(async (params) => {
@@ -2397,7 +2411,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             const aliases = mapper.openUrisFor(canonical);
             const primaryOpen = mapper.primaryOpenUriFor(canonical);
             const provisional = provisionalByCanonical.get(canonical);
-            if (provisional && !aliases.includes(provisional.uri)) {
+            if (provisional) {
               sendDiagnostics(provisional.uri, [], { forget: true });
             }
             let primaryDiagnostics: Diagnostic[] = existing?.diagnostics ?? [];

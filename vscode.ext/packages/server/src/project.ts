@@ -429,9 +429,9 @@ export function canonicalPath(filePath: string): string {
   try {
     return fs.realpathSync.native(resolved);
   } catch {
-    // Missing files inherit the canonical identity of the deepest existing
-    // ancestor, so a new file under a symlink root keeps the same identity
-    // before and after save.
+    // Отсутствующий файл наследует canonical-идентичность глубочайшего
+    // существующего предка, чтобы новый файл под symlink-корнем сохранял
+    // идентичность до и после сохранения.
   }
   let current = resolved;
   const tail: string[] = [];
@@ -443,7 +443,7 @@ export function canonicalPath(filePath: string): string {
     try {
       return path.join(fs.realpathSync.native(current), ...tail);
     } catch {
-      // Walk further up until an existing ancestor is found.
+      // Поднимаемся выше, пока не найдём существующего предка.
     }
   }
 }
