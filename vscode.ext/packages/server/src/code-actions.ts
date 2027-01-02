@@ -66,6 +66,20 @@ function diagnosticRange(file: IndexedFile, diagnostic: Diagnostic): Range {
   };
 }
 
+function diagnosticOffsetAt(
+  text: string,
+): (position: { line: number; character: number }) => number {
+  const lineStarts = [0];
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === '\n') lineStarts.push(index + 1);
+  }
+  return (position) => {
+    const lineStart = lineStarts[position.line];
+    if (lineStart === undefined) return text.length;
+    return Math.min(text.length, lineStart + Math.max(0, position.character));
+  };
+}
+
 export function resolveCodeActionDiagnostics(
   file: IndexedFile,
   contextDiagnostics: readonly Diagnostic[],
@@ -661,15 +675,7 @@ function implicitSelfDiagnosticRanges(
   name: string,
   accept: (range: Range) => boolean,
 ): Range[] {
-  const lineStarts = [0];
-  for (let index = 0; index < file.text.length; index++) {
-    if (file.text[index] === '\n') lineStarts.push(index + 1);
-  }
-  const offsetAt = (line: number, character: number): number => {
-    const lineStart = lineStarts[line];
-    if (lineStart === undefined) return file.text.length;
-    return Math.min(file.text.length, lineStart + Math.max(0, character));
-  };
+  const offsetAt = diagnosticOffsetAt(file.text);
   const seen = new Set<string>();
   const ranges: Range[] = [];
   for (const candidate of diagnostics) {
@@ -680,8 +686,8 @@ function implicitSelfDiagnosticRanges(
       continue;
     }
     const candidateRange: Range = {
-      start: offsetAt(candidate.range.start.line, candidate.range.start.character),
-      end: offsetAt(candidate.range.end.line, candidate.range.end.character),
+      start: offsetAt(candidate.range.start),
+      end: offsetAt(candidate.range.end),
     };
     if (!accept(candidateRange)) continue;
     if (file.text.slice(candidateRange.start, candidateRange.end) !== name) continue;
@@ -999,21 +1005,13 @@ function diagnosticQuickFixes(
 ): CodeAction[] {
   const actions: CodeAction[] = [];
   const seen = new Set<string>();
-  const lineStarts = [0];
-  for (let index = 0; index < file.text.length; index++) {
-    if (file.text[index] === '\n') lineStarts.push(index + 1);
-  }
-  const offsetAt = (line: number, character: number): number => {
-    const lineStart = lineStarts[line];
-    if (lineStart === undefined) return file.text.length;
-    return Math.min(file.text.length, lineStart + Math.max(0, character));
-  };
+  const offsetAt = diagnosticOffsetAt(file.text);
   for (const diagnostic of diagnostics) {
     if (isCancelled?.()) return [];
     if (diagnostic.source !== 'parser3-apus' || typeof diagnostic.code !== 'string') continue;
     const range: Range = {
-      start: offsetAt(diagnostic.range.start.line, diagnostic.range.start.character),
-      end: offsetAt(diagnostic.range.end.line, diagnostic.range.end.character),
+      start: offsetAt(diagnostic.range.start),
+      end: offsetAt(diagnostic.range.end),
     };
     if (offset < range.start || offset > range.end) continue;
     const key = `${diagnostic.code}:${range.start}:${range.end}`;
