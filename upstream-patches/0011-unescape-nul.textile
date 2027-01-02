@@ -12,7 +12,7 @@ h1. Сохранение NUL в unescape_chars, путях и untaint
 * @src/main/pa_http.C@, @src/types/pa_vcookie.C@: разбор @HTTP_COOKIE@ и @Set-Cookie@ использует out-длину и @pa_body_from_chars()@ для имён и значений.
 * @src/include/pa_string.h@: @String::Body::cstr()@ не заменяет тело плоской копией, если она содержит NUL.
 * @src/lib/cord/cordxtra.c@: @CORD_ec_flush_buf()@ для буфера с NUL (в том числе ведущим) строит @CORD_from_fn()@ и присоединяет его через @CORD_cat()@.
-* @src/main/untaint.C@: NUL и хвост сохраняются во всех языках untaint: UTF-8 JSON выводит @\u0000@, XML — @!@, file-spec — @_00@, JS — @\x00@, URI и cookie без charsets — @%00@, HTML, HTTP-header, mail-header, SQL, regex и parser-code заменяют NUL на @?@; @as-is@/@clean@/@optimized-as-is@ сохраняют сырой NUL, а @optimized-html@/@optimized-xml@ используют правила HTML/XML. Цикл URI идёт по длине, SQL заменяет NUL перед @quote()@, @pa_mail_header_strdup()@/@pa_mail_header_encode()@ работают по длине и заменяют NUL на @?@.
+* @src/main/untaint.C@: NUL и хвост сохраняются во всех языках untaint: UTF-8 JSON выводит @\u0000@, XML — @!@, file-spec — @_00@, JS — @\x00@, URI и cookie без charsets — @%00@, HTML, HTTP-header, mail-header, SQL и parser-code заменяют NUL на @?@, regex — на экранированный @\?@; @as-is@/@clean@/@optimized-as-is@ сохраняют сырой NUL, а @optimized-html@/@optimized-xml@ используют правила HTML/XML. Цикл URI идёт по длине, SQL заменяет NUL перед @quote()@, @pa_mail_header_strdup()@/@pa_mail_header_encode()@ работают по длине и заменяют NUL на @?@.
 * @src/main/pa_common.C@: кодирование tainted-путей (@encode_tainted_path()@) идёт по длине строки, поэтому NUL и управляющие байты кодируются как @_XX@ и хвост пути сохраняется.
 
 *Что не меняет.*

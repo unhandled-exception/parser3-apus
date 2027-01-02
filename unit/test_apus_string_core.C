@@ -1962,7 +1962,7 @@ static void test_nul_contract() {
 		{ String::L_JSON, "A\\u0000B", false },
 		{ String::L_JS, "A\\x00B", false },
 		{ String::L_URI, "A%00B", false },
-		{ String::L_REGEX, "A?B", false },
+		{ String::L_REGEX, "A\\?B", false },
 		{ String::L_PARSER_CODE, "A?B", false },
 		{ String::L_FILE_SPEC, "A_00B", false },
 		{ String::L_HTTP_HEADER, "A?B", false },
@@ -1978,6 +1978,11 @@ static void test_nul_contract() {
 		out=bytes(nul_source.cstr_to_string_body_untaint(optimized, connection, &cs));
 		CHECK_EQ(out, nul_cases[i].expected);
 	}
+	CHECK(language_oracle_ok(String::L_REGEX, nul, untainted(nul, String::L_REGEX, &cs)));
+	std::string nul_invalid("A\0\xFF" "B", 4);
+	std::string nul_invalid_expected("A\\?\xFF" "B");
+	CHECK_EQ(untainted(nul_invalid, String::L_REGEX, &cs), nul_invalid_expected);
+	CHECK_EQ(untainted(nul_invalid, static_cast<String::Language>(String::L_REGEX|String::L_OPTIMIZE_BIT), &cs), nul_invalid_expected);
 	CHECK_EQ(untainted(std::string("a  \0  b", 7), static_cast<String::Language>(String::L_AS_IS|String::L_OPTIMIZE_BIT), &cs), std::string("a \0 b", 5));
 
 	// skipUTF8Char/lengthUTF8 тоже обрабатывают NUL по длине.

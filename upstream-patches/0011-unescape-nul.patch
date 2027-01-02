@@ -17,9 +17,10 @@ uri_to_path() keeps C-string path semantics for canonical_path().
 
 untaint keeps NUL and its tail in all languages: UTF-8 JSON escapes
 \u0000, XML !, file-spec _00, JS \x00, URI and cookie without charsets
-%00, HTML/HTTP-header/mail-header/SQL/regex/parser-code replace NUL
-with ?, as-is/clean/optimized-as-is keep raw NUL, optimized-html/xml use
-the HTML/XML rules. Iterate the URI loop by length, replace NUL before
+%00, HTML/HTTP-header/mail-header/SQL/parser-code replace NUL with ?,
+regex replaces NUL with \?, as-is/clean/optimized-as-is keep raw NUL,
+optimized-html/xml use the HTML/XML rules. Iterate the URI loop by length,
+replace NUL before
 SQL quote(), make pa_mail_header_strdup()/pa_mail_header_encode()
 length-aware with NUL replaced by ?, and iterate encode_tainted_path()
 by length so NUL and control bytes are encoded as _XX with the tail
@@ -311,7 +312,7 @@ index 759ba09..7a324da 100644
 -			_default;
 -		);
 +		escape_fragment(switch(c) {
-+			case '\0': to_char('?'); break;
++			case '\0': to_string("\\?"); break;
 +			default:
 +				if(need_regex_escape(c))
 +					to_char('\\');
