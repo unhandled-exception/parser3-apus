@@ -33,15 +33,16 @@
   JSON при не-UTF-8 client валидирует фрагмент до `Charset::escape_JSON`.
   HTML/XML, не-UTF-8 source и NUL-представления #813/#830 не меняются;
   закрыто 58 оставшихся находок security-oracle. Обновлены
-  `test_untaint_client_charsets`, golden `apus-019`/`apus-022`, `docs/parser3-diff.md`
-  и standalone-патч `0017-untaint-utf8` (#861).
+  `test_untaint_client_charsets`, golden `apus-019`/`apus-022`,
+  `docs/parser3-diff.md`; исправление вошло в состав патча
+  `0010-utf8-malformed-robustness` (#861).
 
 - `untaint` `L_REGEX` заменяет NUL на экранированный `\?` (`A\0B` →
   `A\?B`), сохраняя контракт #830 «NUL → ?»; 12 находок
   `unsafe regex escaping` security-oracle #767 закрыто, оставшиеся 58
   относятся к #861. Обновлены `test_nul_contract`, golden
-  `apus-026-string-regex-nul`, `docs/parser3-diff.md`, `skills/parser3-apus`
-  и standalone-патч `0011-unescape-nul` (#862).
+  `apus-026-string-regex-nul`, `docs/parser3-diff.md`, `skills/parser3-apus`;
+  исправление вошло в состав патча `0009-nul-bytes-are-data` (#862).
 
 - untaint `L_JS`/`L_JSON` при UTF-8 source/client проверяет UTF-8 и заменяет
   невалидные последовательности на U+FFFD: `case '\xFF'` в JS и сырые
@@ -49,17 +50,16 @@
   HTML/XML и путь с не-UTF-8 client charset не меняются. Строгий UTF-8
   включён в oracle-проверки теста без исключения для `0xFF`, обновлены
   golden `apus-019-string-json-malformed-utf8` и `apus-022-string-escape`,
-  upstream-результаты 339/343 и `docs/parser3-diff.md`; добавлен
-  standalone-патч `0017-untaint-utf8` с проверкой UTF-8, описаниями и строкой
-  README (#824).
+  upstream-результаты 339/343 и `docs/parser3-diff.md`; исправление вошло
+  в состав патча `0010-utf8-malformed-robustness` (#824).
 - `CORD_fill_proc()` и `CORD_batched_fill_proc()` больше не пишут в буфер при
   нулевом лимите или исчерпанном `count`: при `count>=len` функции возвращают
   1 и не обращаются к `s`/`buf`. Усечённое копирование на ненулевом лимите
   и коды возврата для короткой строки, строки длины `len` и длинной строки
   сохранены; `CORD_fill_buf()` с нулевым лимитом на function-backed CORD
   не пишет в буфер. Пометка `#811` в `test_apus_string_core` заменена
-  регрессиями, обновлены `docs/parser3-diff.md`; добавлен standalone-патч
-  `0016-cord-fill-limit` с описаниями `.md`/`.textile` и строкой в README (#811).
+  регрессиями, обновлены `docs/parser3-diff.md`; исправление вошло в состав
+  патча `0008-cord-memory-safety` (#811).
 - `CORD_concatenation_protect()` снова проверяет
   `x && !CORD_IS_STRING(x) && IS_RW_CONCATENATION(x)`: плоские CORD-строки
   с байтом `0x01` во второй позиции больше не воспринимаются как RW-узлы
@@ -67,8 +67,8 @@
   сохраняет строку, настоящие RW-узлы по-прежнему переводятся в read-only.
   Снята пометка `#810` в `test_apus_string_core`; из `docs/parser3-diff.md`
   убрано ограничение oracle для `cord_headers` и добавлено ожидаемое
-  изменение; добавлен standalone-патч `0015-cord-concatenation-protect`
-  с описаниями `.md`/`.textile` и строкой README (#810).
+  изменение; исправление вошло в состав патча `0008-cord-memory-safety`
+  (#810).
 - `Charset::calc_escaped_length_UTF8()`/`calc_JSON_escaped_length_UTF8()`
   учитывают фактический размер записи `escape`/`escape_JSON`: для malformed
   последовательностей, декодируемых выше U+FFFF, резервируется 12 байт под
@@ -77,8 +77,8 @@
   UTF-8 и однобайтных charset-ах не изменился. Убраны обходные ограничения
   `#809` в тестах, добавлены проверки `calc_*` на malformed/legacy/truncated
   входах и untaint `L_HTTP_COOKIE`/`L_JSON` с не-UTF-8 client; обновлены
-  `docs/parser3-diff.md`, добавлен standalone-патч `0014-escape-malformed-utf8`,
-  его описания `.md`/`.textile` и строка в `upstream-patches/README.md` (#809).
+  `docs/parser3-diff.md`; исправление вошло в состав патча
+  `0010-utf8-malformed-robustness` (#809).
 - `skipUTF8Char()`, `lengthUTF8()`, `getUTF8BytePos()` и `getUTF8CharPos()`
   больше не читают за границей `srcEnd` на обрезанном в конце UTF-8:
   проверка границы и длины последовательности выполняется до доступа
@@ -89,9 +89,8 @@
   `Error conversion byte pos to char pos`. `skipUTF8Char` больше не считает
   NUL концом строки. Добавлены `test_utf8_truncated_bounds`, обновлены
   `test_utf8_matrix_and_caches`, golden `apus-019-string-json-malformed-utf8`
-  и `docs/parser3-diff.md`, добавлен
-  standalone-патч `0013-skip-utf8-bounds`, его описания `.md`/`.textile`
-  и строка в `upstream-patches/README.md` (#815).
+  и `docs/parser3-diff.md`; исправление вошло в состав патча
+  `0010-utf8-malformed-robustness` (#815).
 - `Charset::escape`/`escape_JSON` согласованы с расчётом на NUL:
   `need_json_escape()` не считает NUL управляющим JSON-символом, поэтому
   `calc_JSON_escaped_length` для UTF-8 и однобайтных charset-ов равна
@@ -103,8 +102,8 @@
   и не-UTF-8 JSON (replacement `?`). Валидатор percent-вывода
   в стенде и harness допускает replacement `?` в Set-Cookie (только для
   NUL) и в JSON при не-UTF-8 client charset; обновлены
-  `docs/parser3-diff.md` и standalone-патч `0012-transcode-nul`
-  с описаниями `.md`/`.textile` и строкой README (#813).
+  `docs/parser3-diff.md`; исправление вошло в состав патча
+  `0009-nul-bytes-are-data` (#813).
 - `Charset::transcode` обрабатывает NUL по длине в обоих направлениях:
   `readChar()`/`readUTF8Char()` больше не считают NUL концом строки, предрасчёт
   `transcodeToUTF8`/`transcodeFromUTF8` включает NUL и даёт длину не меньше
@@ -113,9 +112,8 @@
   в windows-1251→UTF-8 заменяется на `?`, хвост сохраняется;
   `Charset::escape`/`escape_JSON` теперь обрабатывают NUL с существующей
   семантикой replacement `?` (согласование `calc_*` — #813). Обновлены
-  `test_nul_contract` и `test_charset_calc_lengths`, добавлен standalone-патч
-  `0012-transcode-nul`, его описания `.md`/`.textile` и строка в
-  `upstream-patches/README.md` (#829).
+  `test_nul_contract` и `test_charset_calc_lengths`; исправление вошло
+  в состав патча `0009-nul-bytes-are-data` (#829).
 - NUL в untaint больше не обрывает строку: `CORD_ec_flush_buf()` строит CORD
   через `CORD_from_fn()` для буфера с NUL, а ветки языков применяют
   представление NUL по контракту #830 (JSON UTF-8 — `\u0000`, XML — `!`,
@@ -126,9 +124,9 @@
   `pa_mail_header_encode()` и
   `pa_mail_header_strdup()` работают по длине, path safety кодирует NUL как
   `_00` и сохраняет хвост; не-UTF-8 JSON и cookie с charsets
-  обработаны в #813/#829. Обновлён `test_nul_contract`, standalone-патч
-  `0011-unescape-nul` объединён с #831, обновлены `docs/parser3-diff.md` и
-  `skills/parser3-apus` (#830).
+  обработаны в #813/#829. Обновлён `test_nul_contract`; исправление вошло
+  в состав патча `0009-nul-bytes-are-data` (включая #831), обновлены
+  `docs/parser3-diff.md` и `skills/parser3-apus` (#830).
 - `^string:unescape` и `^string:js-unescape` больше не теряют NUL и хвост
   строки: `unescape_chars()` получила out-параметр фактической длины, поэтому
   результат сохраняет байты (`A\0B`, ведущий `%00AB`) целиком;
@@ -138,17 +136,15 @@
   используют длину и сохраняют NUL в значениях формы и cookie;
   `canonical_path`/`uri_to_path()` сохраняют C-string семантику пути.
   Добавлены golden `apus-025-string-unescape-nul`, shell-тест
-  `unit/sh/t-unescape-nul.sh`, обновлены ограничения в `docs/parser3-diff.md`,
-  standalone-патч `0011-unescape-nul`, его описания `.md`/`.textile` и строка
-  в `upstream-patches/README.md` (#831).
+  `unit/sh/t-unescape-nul.sh`, обновлены ограничения в `docs/parser3-diff.md`;
+  исправление вошло в состав патча `0009-nul-bytes-are-data` (#831).
 - Выход за границы кэша `CORD_chars`: `cord_chars_cache` объявлен как
   `[256][15]`, а кэшировались длины 1–15, поэтому `CORD_chars(c,15)` читал и
   писал `cord_chars_cache[...][15]` за пределами массива: OOB-чтение и запись,
   undefined behavior и возможный неверный указатель. Размер кэша увеличен до
   `[256][16]`; результаты и представление CORD для всех длин не изменились.
-  Добавлены golden `apus-021-cord-chars-cache-len15`, standalone-патч
-  `0010-cord-chars-cache-bounds`, его описания `.md`/`.textile` и строка в
-  `upstream-patches/README.md` (#778).
+  Добавлены golden `apus-021-cord-chars-cache-len15`; исправление вошло
+  в состав патча `0008-cord-memory-safety` (#778).
 - Выход за границы и исключение в `change_case_UTF8` (`^string.upper[]`/`lower[]`)
   на обрезанном и невалидном UTF-8: функция проверяет доступные входные байты
   и место в выходном буфере, обрезанные хвосты и байты `0x80`–`0xBF` копирует
@@ -157,17 +153,16 @@
   границы. Результат остаётся
   NUL-терминирован по индексу `length()`, поведение валидного UTF-8 не
   изменилось, исключение `end pointers do not match` на `0x80` устранено.
-  Добавлены golden `apus-020-string-change-case-malformed-utf8`, standalone-патч
-  `0009-change-case-utf8-bounds`, его описания `.md`/`.textile` и строка в `upstream-patches/README.md` (#776).
+  Добавлены golden `apus-020-string-change-case-malformed-utf8`; исправление
+  вошло в состав патча `0010-utf8-malformed-robustness` (#776).
 - Пустой результат экранирования в `untaint` (`Charset::escape()`/`escape_JSON()`
   на обрезанной UTF-8-последовательности при клиентской кодировке, отличной
   от UTF-8, либо в значении cookie) больше не превращается в невалидный CORD:
   `to_string` пропускает пустую C-строку как `CORD_EMPTY` через `AS_CORD()`,
   поэтому assert `Body(CORD)` в debug-сборке, чтение за границей буфера и падение
   в release устранены. Поведение на валидных входах и на обрезанном хвосте
-  не изменилось. Добавлены golden `apus-019-string-json-malformed-utf8`,
-  standalone-патч `0008-untaint-empty-cord`, его описания `.md`/`.textile`
-  и строка в `upstream-patches/README.md` (#775).
+  не изменилось. Добавлены golden `apus-019-string-json-malformed-utf8`;
+  исправление вошло в состав патча `0008-cord-memory-safety` (#775).
 - Гонка ленивой инициализации таблицы имён taint-языков
   `Name2lang_hash` в `String::name2lang`/`String::lang2name`: одновременные
   первые вызовы в потоках встроенного httpd могли дважды инициализировать
@@ -176,6 +171,16 @@
   остаётся вне блокировки; поведение и тексты ошибок не изменились.
   Добавлены standalone-патч `0007-name2lang-race`, его описания
   `.md`/`.textile` и строка в `upstream-patches/README.md` (#768).
+
+### Изменено
+
+- Свёрнуты upstream-патчи 0008–0017 в три тематических патча:
+  `0008-cord-memory-safety` (0008+0010+0015+0016),
+  `0009-nul-bytes-are-data` (0011+0012) и
+  `0010-utf8-malformed-robustness` (0009+0013+0014+0017). При перенумерации
+  номера 0008–0010 переиспользованы до переноса ветки в `apus-dev`, описания
+  и README обновлены, старые упоминания в записях `[Не выпущено]` переписаны
+  на новые имена (#866).
 
 ## [0.8.0] - 2027-01-01
 
