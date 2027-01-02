@@ -298,7 +298,6 @@ export class ClientUriMapper {
         // Non-file or malformed context: keep the first registered alias.
       }
     }
-    if (aliases.length === 0) return undefined;
     return {
       canonicalRoot: chosen.canonicalRoot,
       clientRootPath: chosen.clientRootPath,

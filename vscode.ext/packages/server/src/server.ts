@@ -436,7 +436,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     let parseResult = parsed;
     let content = text;
     if (!parseResult || content === undefined) {
-      const state = documents.ensureParsed(uri, { notify: false });
+      const state = documents.ensureParsed(uri, {
+          notify: false,
+          ...(canonicalPathForUri(uri) ? { canonicalPath: canonicalPathForUri(uri)! } : {}),
+        });
       parseResult = state?.parsed;
       content = state?.document.getText();
     }
@@ -479,7 +482,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     let parseResult = parsed;
     let content = text;
     if (!parseResult || content === undefined) {
-      const state = documents.ensureParsed(uri, { notify: false });
+      const state = documents.ensureParsed(uri, {
+          notify: false,
+          ...(canonicalPathForUri(uri) ? { canonicalPath: canonicalPathForUri(uri)! } : {}),
+        });
       parseResult = state?.parsed;
       content = state?.document.getText();
     }
@@ -805,7 +811,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         : [];
     const buffers = aliases.map((alias) => ({
       uri: alias,
-      version: 0,
+      version: documents.getVersion(alias) ?? 0,
       text: documents.getText(alias) ?? '',
     }));
     const versionByUri: Record<string, number | 'closed'> = {};
@@ -983,7 +989,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       }
       for (const closedUri of snapshot.closedUris) {
         if (openKeys.has(uriClientPathKey(closedUri))) continue;
-        if (primaryDiskUri && closedUri === primaryDiskUri) continue;
+        if (
+          primaryDiskUri &&
+          uriClientPathKey(closedUri) === uriClientPathKey(primaryDiskUri)
+        ) {
+          continue;
+        }
         sendDiagnostics(closedUri, [], { forget: true });
         delete nextTexts[closedUri];
       }
@@ -1742,7 +1753,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   connection.onDocumentHighlight(async (params, token) => {
     if (token.isCancellationRequested) return null;
     if (isIgnoredDocument(params.textDocument.uri)) return null;
-    const state = documents.ensureParsed(params.textDocument.uri);
+    const highlightCanonical = canonicalPathForUri(params.textDocument.uri);
+    const state = documents.ensureParsed(params.textDocument.uri, {
+      notify: false,
+      ...(highlightCanonical ? { canonicalPath: highlightCanonical } : {}),
+    });
     if (!state) return null;
     if (token.isCancellationRequested) return null;
     let resolveCall: Parameters<typeof getDocumentHighlights>[3];
@@ -1795,13 +1810,17 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
     if (workspace?.locate(uri).project) return [];
     return getLocalDocumentLinks(localFileFor(uri, text, state.parsed)).map((link) =>
-      link.target ? { ...link, target: mapOutgoingUri(link.target, context, true) } : link,
+      link.target ? { ...link, target: mapOutgoingUri(link.target, context) } : link,
     );
   });
 
   connection.onDocumentSymbol(async (params) => {
     if (isIgnoredDocument(params.textDocument.uri)) return [];
-    const state = documents.ensureParsed(params.textDocument.uri);
+    const symbolCanonical = canonicalPathForUri(params.textDocument.uri);
+    const state = documents.ensureParsed(params.textDocument.uri, {
+      notify: false,
+      ...(symbolCanonical ? { canonicalPath: symbolCanonical } : {}),
+    });
     if (!state) return [];
     return getDocumentSymbols(state.parsed, state.document.getText());
   });
@@ -1825,7 +1844,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.languages.semanticTokens.on(async (params) => {
-    const state = documents.ensureParsed(params.textDocument.uri);
+    const semanticCanonical = canonicalPathForUri(params.textDocument.uri);
+    const state = documents.ensureParsed(params.textDocument.uri, {
+      notify: false,
+      ...(semanticCanonical ? { canonicalPath: semanticCanonical } : {}),
+    });
     if (!state) return { data: [] };
     if (isIgnoredDocument(params.textDocument.uri)) return { data: [] };
     const text = state.document.getText();
@@ -2042,7 +2065,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         }
         const fsPath = uriToWorkspacePath(uri);
         if (!fsPath) {
-          const state = documents.ensureParsed(uri, { notify: false });
+          const state = documents.ensureParsed(uri, {
+          notify: false,
+          ...(canonicalPathForUri(uri) ? { canonicalPath: canonicalPathForUri(uri)! } : {}),
+        });
           clearLintDiagnosticsState(new Set([uri]));
           if (!state) return null;
           const text = state.document.getText();
@@ -2327,6 +2353,20 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             }
             let primaryDiagnostics: Diagnostic[] = existing?.diagnostics ?? [];
             const nextTexts: Record<string, string> = {};
+            if (primaryOpen) {
+              const primaryState = documents.ensureParsed(primaryOpen, {
+                notify: false,
+                canonicalPath: canonical,
+              });
+              if (primaryState) {
+                workspace!.updateOpenDocumentSync(
+                  primaryOpen,
+                  primaryState.document.getText(),
+                  primaryState.parsed,
+                  false,
+                );
+              }
+            }
             for (const alias of aliases) {
               const state = documents.ensureParsed(alias, {
                 notify: false,
@@ -2387,6 +2427,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             const provisional = provisionalByCanonical.get(canonical);
             if (!wasOpen && current && provisional) {
               const primary = frozenPrimaryByCanonical.get(canonical) ?? mapper.primaryUriFor(canonical);
+              workspace!.removeOpenDocumentOverrideSync(pathToFileURL(canonical).href);
               workspaceScan.set(canonical, { uri: primary, diagnostics: current.diagnostics });
               finalScan.set(canonical, { uri: primary, diagnostics: current.diagnostics });
               finalClosed.set(canonical, { diagnostics: current.diagnostics, epoch: scanEpoch });
@@ -2415,6 +2456,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             }
             const disk = diskFileFor(canonical, primary);
             if (!disk) {
+              workspace!.removeOpenDocumentOverrideSync(pathToFileURL(canonical).href);
               for (const uri of previousUris) {
                 if (uri !== primary) sendDiagnostics(uri, [], { forget: true });
               }
@@ -2426,6 +2468,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
               if (uri !== primary) sendDiagnostics(uri, [], { forget: true });
             }
             const diagnostics = collectForFile(disk, meta.project);
+            workspace!.removeOpenDocumentOverrideSync(pathToFileURL(canonical).href);
             sendDiagnostics(primary, diagnostics, { text: disk.text });
             workspaceScan.set(canonical, { uri: primary, diagnostics });
             finalScan.set(canonical, { uri: primary, diagnostics });

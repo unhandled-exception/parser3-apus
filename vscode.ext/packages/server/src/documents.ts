@@ -74,6 +74,10 @@ export class DocumentManager {
     return this.docs.get(uri)?.document.getText();
   }
 
+  getVersion(uri: string): number | undefined {
+    return this.docs.get(uri)?.version;
+  }
+
   /** Вернуть документ и разбор, синхронно разобрав буфер при необходимости. */
   ensureParsed(
     uri: string,
