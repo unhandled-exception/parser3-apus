@@ -27,6 +27,12 @@ extern "C" { // author forgot to do that
 
 // defines
 
+inline void ec_append_raw(CORD_ec& result, char c) {
+	if(result[0].ec_bufptr == result[0].ec_buf + CORD_BUFSZ)
+		CORD_ec_flush_buf(result);
+	*(result[0].ec_bufptr++)=c;
+}
+
 #undef CORD_ec_append
 // redefining to intercept flushes and implement whitespace optimization
 // of all consequent white space chars leaving only first one
@@ -44,12 +50,8 @@ extern "C" { // author forgot to do that
 		whitespace=false; \
 		break; \
 	} \
-	if(!skip) { \
-		if ((x)[0].ec_bufptr == (x)[0].ec_buf + CORD_BUFSZ) { \
-	  		CORD_ec_flush_buf(x); \
-		} \
-		*((x)[0].ec_bufptr)++ = (c); \
-	} \
+	if(!skip) \
+		ec_append_raw(x, c); \
     }
 
 #define escape_fragment(action) \
@@ -345,6 +347,25 @@ static Utf8_sequence utf8_next_sequence(const String::Body* body, size_t index, 
 	return {1, false};
 }
 
+static String::Body sanitize_utf8_fragment(const String::Body& body, size_t begin, size_t length) {
+	CORD_ec result;
+	CORD_ec_init(result);
+	size_t offset=0;
+	while(offset<length) {
+		Utf8_sequence seq=utf8_next_sequence(&body, begin+offset, length-offset);
+		if(seq.valid) {
+			for(size_t i=0; i<seq.length; i++)
+				ec_append_raw(result, (char)body.fetch(begin+offset+i));
+		} else {
+			ec_append_raw(result, '\xEF');
+			ec_append_raw(result, '\xBF');
+			ec_append_raw(result, '\xBD');
+		}
+		offset+=seq.length;
+	}
+	return String::Body(CORD_ec_to_cord(result));
+}
+
 #ifndef DOXYGEN
 struct Cstr_to_string_body_block_info {
 	// input
@@ -386,7 +407,11 @@ struct Cstr_to_string_body_block_info {
 			if(seq.valid) \
 				ec_append(info->result, optimize, whitespace, info->pos, seq.length); \
 			else { \
-				to_string("\xEF\xBF\xBD"); \
+				if(!info->charsets->client().isUTF8()) { \
+					to_string("\\uFFFD"); \
+				} else { \
+					to_string("\xEF\xBF\xBD"); \
+				} \
 				pa_CORD_pos_advance(info->pos, seq.length); \
 			} \
 			fragment_length-=seq.length-1; \
@@ -497,7 +522,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 		break;
 	case String::L_JS:
 		// quotes, < > & as \xXX: safe both inside <script> and in a quoted html attribute
-		validate_utf8=info->charsets && info->charsets->source().isUTF8() && info->charsets->client().isUTF8();
+		validate_utf8=info->charsets && info->charsets->source().isUTF8();
 		escape_fragment_utf8(switch(c) {
 			case '\n': to_string("\\n");  break;
 			case '"': to_string("\\x22");  break;
@@ -572,7 +597,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 		// tainted, untaint language: json <http://json.org/>
 		// escape '"' '\' '/' '\n' '\t' '\r' '\b' '\f' chars and escape chars as \uXXXX if output charset != UTF-8
 		{
-			validate_utf8=info->charsets && info->charsets->source().isUTF8() && info->charsets->client().isUTF8();
+			validate_utf8=info->charsets && info->charsets->source().isUTF8();
 			if(info->charsets==NULL || info->charsets->client().isUTF8()){
 				// escaping to \uXXXX is not needed
 				escape_fragment_utf8(switch((unsigned char)c) {
@@ -595,10 +620,12 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 						break;
 				});
 			} else {
-				const char *fragment_str=info->body->mid(info->fragment_begin, fragment_length).cstr();
+				String::Body fragment=validate_utf8
+					? sanitize_utf8_fragment(*info->body, info->fragment_begin, fragment_length)
+					: info->body->mid(info->fragment_begin, fragment_length);
 				// skip source [we use recoded version]
 				pa_CORD_pos_advance(info->pos, fragment_length);
-				to_string(Charset::escape_JSON(String::C(fragment_str, fragment_length), info->charsets->source()).str);
+				to_string(Charset::escape_JSON(String::C(fragment.cstr(), fragment.length()), info->charsets->source()).str);
 			}
 		}
 		break;

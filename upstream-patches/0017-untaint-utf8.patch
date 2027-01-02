@@ -1,29 +1,50 @@
-From a25a3a0d10c7ce640bbc234a5a66262d209c78a9 Mon Sep 17 00:00:00 2001
+From f911a08372c203465cad0c7ebf7cb5dfa85c7853 Mon Sep 17 00:00:00 2001
 From: Oleg Volchkov <oleg@volchkov.net>
 Date: Fri, 1 Jan 2027 22:32:44 +0300
 Subject: [PATCH] untaint: replace invalid UTF-8 with U+FFFD in JS and JSON
 
-cstr_to_string_body_block() passed raw bytes through JS and UTF-8 JSON
-untaint without checking UTF-8 validity: byte 0xFF became '\' + 0xFF
-in JS and raw invalid bytes reached JSON output, producing invalid
-UTF-8. Validate UTF-8 in L_JS/L_JSON when source and client charsets are
-UTF-8 (JSON uses the existing UTF-8-client branch), replace each
-ill-formed sequence with U+FFFD, and keep valid UTF-8, U+2028/U+2029
-escaping, HTML/XML and the non-UTF-8 client JSON path unchanged.
+cstr_to_string_body_block() passed raw bytes through JS and JSON untaint without checking UTF-8 validity. Validate UTF-8 in L_JS/L_JSON whenever the source charset is UTF-8, independent of the client charset: each ill-formed sequence becomes U+FFFD; for non-UTF-8 clients JS and JSON emit \uFFFD (JSON validates the fragment before Charset::escape_JSON and keeps the tail), while valid UTF-8, U+2028/U+2029, HTML/XML and non-UTF-8 sources are unchanged.
 
-Update upstream expected results 339 and 343, whose json:string output
-now replaces invalid CP1251 bytes in the UTF-8 JSON stream with U+FFFD.
+Update upstream expected results 339 and 343, whose json:string output now replaces invalid CP1251 bytes in the UTF-8 JSON stream with U+FFFD.
 ---
- src/main/untaint.C          | 94 ++++++++++++++++++++++++++++++++++++-
- tests/results/339.processed | 10 ++--
- tests/results/343.processed |  6 +--
- 3 files changed, 100 insertions(+), 10 deletions(-)
+ src/main/untaint.C          | 137 +++++++++++++++++++++++++++++++++---
+ tests/results/339.processed |  10 +--
+ tests/results/343.processed |   6 +-
+ 3 files changed, 135 insertions(+), 18 deletions(-)
 
 diff --git a/src/main/untaint.C b/src/main/untaint.C
-index 759ba09..48a63b1 100644
+index 759ba094d..d5d75278f 100644
 --- a/src/main/untaint.C
 +++ b/src/main/untaint.C
-@@ -286,6 +286,61 @@ inline void pa_CORD_pos_advance(CORD_pos pos, size_t n) {
+@@ -26,6 +26,12 @@ extern "C" { // author forgot to do that
+ 
+ // defines
+ 
++inline void ec_append_raw(CORD_ec& result, char c) {
++	if(result[0].ec_bufptr == result[0].ec_buf + CORD_BUFSZ)
++		CORD_ec_flush_buf(result);
++	*(result[0].ec_bufptr++)=c;
++}
++
+ #undef CORD_ec_append
+ // redefining to intercept flushes and implement whitespace optimization
+ // of all consequent white space chars leaving only first one
+@@ -43,12 +49,8 @@ extern "C" { // author forgot to do that
+ 		whitespace=false; \
+ 		break; \
+ 	} \
+-	if(!skip) { \
+-		if ((x)[0].ec_bufptr == (x)[0].ec_buf + CORD_BUFSZ) { \
+-	  		CORD_ec_flush_buf(x); \
+-		} \
+-		*((x)[0].ec_bufptr)++ = (c); \
+-	} \
++	if(!skip) \
++		ec_append_raw(x, c); \
+     }
+ 
+ #define escape_fragment(action) \
+@@ -286,6 +288,80 @@ inline void pa_CORD_pos_advance(CORD_pos pos, size_t n) {
  	}
  }
  
@@ -82,10 +103,29 @@ index 759ba09..48a63b1 100644
 +	return {1, false};
 +}
 +
++static String::Body sanitize_utf8_fragment(const String::Body& body, size_t begin, size_t length) {
++	CORD_ec result;
++	CORD_ec_init(result);
++	size_t offset=0;
++	while(offset<length) {
++		Utf8_sequence seq=utf8_next_sequence(&body, begin+offset, length-offset);
++		if(seq.valid) {
++			for(size_t i=0; i<seq.length; i++)
++				ec_append_raw(result, (char)body.fetch(begin+offset+i));
++		} else {
++			ec_append_raw(result, '\xEF');
++			ec_append_raw(result, '\xBF');
++			ec_append_raw(result, '\xBD');
++		}
++		offset+=seq.length;
++	}
++	return String::Body(CORD_ec_to_cord(result));
++}
++
  #ifndef DOXYGEN
  struct Cstr_to_string_body_block_info {
  	// input
-@@ -305,6 +360,38 @@ struct Cstr_to_string_body_block_info {
+@@ -305,6 +381,42 @@ struct Cstr_to_string_body_block_info {
  };
  #endif
  
@@ -111,7 +151,11 @@ index 759ba09..48a63b1 100644
 +			if(seq.valid) \
 +				ec_append(info->result, optimize, whitespace, info->pos, seq.length); \
 +			else { \
-+				to_string("\xEF\xBF\xBD"); \
++				if(!info->charsets->client().isUTF8()) { \
++					to_string("\\uFFFD"); \
++				} else { \
++					to_string("\xEF\xBF\xBD"); \
++				} \
 +				pa_CORD_pos_advance(info->pos, seq.length); \
 +			} \
 +			fragment_length-=seq.length-1; \
@@ -124,7 +168,7 @@ index 759ba09..48a63b1 100644
  // @todo: replace info->body->mid with something that uses info->pos
  int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, Cstr_to_string_body_block_info* info) {
  	bool& whitespace=info->whitespace;
-@@ -314,6 +401,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+@@ -314,6 +426,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
  	bool optimize=(to_lang & String::L_OPTIMIZE_BIT)!=0;
  	if(!optimize)
  		whitespace=false;
@@ -132,21 +176,21 @@ index 759ba09..48a63b1 100644
  		
  	switch(to_lang & ~String::L_OPTIMIZE_BIT) {
  	case String::L_CLEAN:
-@@ -390,7 +478,8 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+@@ -390,7 +503,8 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
  		break;
  	case String::L_JS:
  		// quotes, < > & as \xXX: safe both inside <script> and in a quoted html attribute
 -		escape_fragment(switch(c) {
-+		validate_utf8=info->charsets && info->charsets->source().isUTF8() && info->charsets->client().isUTF8();
++		validate_utf8=info->charsets && info->charsets->source().isUTF8();
 +		escape_fragment_utf8(switch(c) {
  			case '\n': to_string("\\n");  break;
  			case '"': to_string("\\x22");  break;
  			case '\'': to_string("\\x27");  break;
-@@ -459,9 +548,10 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+@@ -459,9 +573,10 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
  		// tainted, untaint language: json <http://json.org/>
  		// escape '"' '\' '/' '\n' '\t' '\r' '\b' '\f' chars and escape chars as \uXXXX if output charset != UTF-8
  		{
-+			validate_utf8=info->charsets && info->charsets->source().isUTF8() && info->charsets->client().isUTF8();
++			validate_utf8=info->charsets && info->charsets->source().isUTF8();
  			if(info->charsets==NULL || info->charsets->client().isUTF8()){
  				// escaping to \uXXXX is not needed
 -				escape_fragment(switch((unsigned char)c) {
@@ -154,8 +198,23 @@ index 759ba09..48a63b1 100644
  					case '\n': to_string("\\n");  break;
  					case '"' : to_string("\\\""); break;
  					case '\\': to_string("\\\\"); break;
+@@ -481,10 +596,12 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 						break;
+ 				});
+ 			} else {
+-				const char *fragment_str=info->body->mid(info->fragment_begin, fragment_length).cstr();
++				String::Body fragment=validate_utf8
++					? sanitize_utf8_fragment(*info->body, info->fragment_begin, fragment_length)
++					: info->body->mid(info->fragment_begin, fragment_length);
+ 				// skip source [we use recoded version]
+ 				pa_CORD_pos_advance(info->pos, fragment_length);
+-				to_string(Charset::escape_JSON(String::C(fragment_str, fragment_length), info->charsets->source()).str);
++				to_string(Charset::escape_JSON(String::C(fragment.cstr(), fragment.length()), info->charsets->source()).str);
+ 			}
+ 		}
+ 		break;
 diff --git a/tests/results/339.processed b/tests/results/339.processed
-index 086eaf2..54c1646 100644
+index 086eaf28e..54c164633 100644
 --- a/tests/results/339.processed
 +++ b/tests/results/339.processed
 @@ -1,5 +1,5 @@
@@ -195,7 +254,7 @@ index 086eaf2..54c1646 100644
  binary keeps the charset of the server: text/plain, WINDOWS-1251
 \ No newline at end of file
 diff --git a/tests/results/343.processed b/tests/results/343.processed
-index 99141cd..c17f400 100644
+index 99141cd8e..c17f40022 100644
 --- a/tests/results/343.processed
 +++ b/tests/results/343.processed
 @@ -1,5 +1,5 @@

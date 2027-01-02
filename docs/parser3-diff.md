@@ -123,8 +123,9 @@ Oracle реализован в самом harness и работает по к�
   untaint сохраняет хвост и применяет представление NUL по языкам; для
   не-UTF-8 JSON NUL заменяется на `?` по семантике #813, и oracle
   принимает это представление; regex с #862 заменяет NUL на экранированный
-  `\?`; оставшиеся находки — JS/JSON при не-UTF-8 client charset (путь
-  не меняется по #824);
+  `\?`; JS/JSON при не-UTF-8 client charset с #861 проверяют UTF-8 по source
+  charset, заменяют невалидные последовательности на U+FFFD (`\uFFFD` при
+  не-UTF-8 client) и сохраняют хвост; находок oracle не осталось;
 - для `json`/`js` вывод должен быть валидным UTF-8 (требование #824);
   сырые невалидные байты и `0xFF` в JS/JSON — находка;
 - `as-is`/`clean` сравниваются с входом побайтово; для `file-spec` проверяется
@@ -213,11 +214,16 @@ path-modes: none min default max
   невалидный UTF-8 на U+FFFD; расхождения `differential` на malformed-входах
   ожидаемы (159 расхождений), находки `JS/JSON output is not valid UTF-8`
   для UTF-8 source/client исчезают; JS/JSON при не-UTF-8 client charset
-  остаются вне среза #824;
+  оставались вне среза #824 и закрыты в #861;
 - ожидаемые изменения #862: `untaint` regex заменяет NUL на экранированный
   `\?` (например, `A\0B` → `A\?B`), сохраняя контракт #830 «NUL → ?»;
   находки `unsafe regex escaping` (12) исчезают, расхождения `differential`
   на NUL-входах regex ожидаемы;
+- ожидаемые изменения #861: JS/JSON при UTF-8 source и не-UTF-8 client
+  заменяют невалидный UTF-8 на U+FFFD (`\uFFFD` в JS и JSON-ветке с `\uXXXX`),
+  сохраняют хвост; HTML/XML и не-UTF-8 source не меняются; 58 находок
+  security-oracle закрыто; расхождения `differential` на malformed-входах
+  client charset ожидаемы;
 - расхождение на malformed/UB-входе, которое не является намеренным
   исправлением, требует отдельного фикса до оптимизации; фиксы не
   подмешиваются в перф-срез;
@@ -226,19 +232,15 @@ path-modes: none min default max
 
 ## Итоговая проверка после фиксов эпика
 
-После закрытия #809, #810, #811, #813, #815, #824, #829, #830, #831 и #862
+После закрытия #809, #810, #811, #813, #815, #824, #829, #830, #831, #861 и #862
 harness на одном бинарнике (`--seed 767 --random-cases 8`) даёт:
 
 - `differential: OK (results=3229, divergences=0)`;
-- `security-oracle: findings=58 (pre-existing=58, new=0)`:
-  JS/JSON при не-UTF-8 client charset (40 JS, 16 JSON, 2 JSON с потерей
-  хвоста);
+- `security-oracle: findings=0 (pre-existing=0, new=0)`;
 - `sanitizer-check: OK`, режимы `none min default max` пройдены.
 
 Находки для UTF-8 source/client в JS/JSON закрыты в #824, regex с NUL —
-в #862; оставшиеся `pre-existing` относятся к пути с не-UTF-8 client
-charset (не меняется по условию #824; см. #861). Новых находок oracle и
-расхождений `differential` относительно предыдущего состояния нет.
+в #862, JS/JSON при не-UTF-8 client charset — в #861; находок oracle нет.
 
 ## Ограничения
 
@@ -252,9 +254,9 @@ charset (не меняется по условию #824; см. #861). Нов�
   `HTTP_COOKIE`, а не прямым доступом к языку.
 - С #831 строку с NUL можно получить публично через `^string:unescape`, а с #830
   untaint сохраняет NUL и хвост; с #824 JS/JSON при UTF-8 source/client
-  заменяют невалидный UTF-8 на U+FFFD; оставшиеся находки oracle — JS/JSON
-  при не-UTF-8 client charset; regex с #862 заменяет NUL на экранированный
-  `\?`.
+  заменяют невалидный UTF-8 на U+FFFD; с #861 JS/JSON при не-UTF-8 client
+  charset также заменяют невалидный UTF-8 на `\uFFFD`/U+FFFD и сохраняют хвост,
+  находок oracle нет; regex с #862 заменяет NUL на экранированный `\?`.
   Не-UTF-8 JSON заменяет NUL на `?` по семантике #813, и oracle
   принимает это представление наряду с `\u0000`.
 - `save`, `format`, `sql` и фиксированные error-пробы проверяются на

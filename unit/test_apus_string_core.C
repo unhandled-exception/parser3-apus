@@ -1725,8 +1725,8 @@ static void test_security_oracle_extended() {
 		}
 	}
 
-	// Невалидный UTF-8 в JS/JSON при UTF-8 source/client заменяется на U+FFFD;
-	// HTML/XML и путь с не-UTF-8 client charset не меняются.
+	// Невалидный UTF-8 в JS/JSON при UTF-8 source заменяется на U+FFFD;
+	// HTML/XML и не-UTF-8 source не меняются.
 	std::string ff_input("A\xFF" "B", 3);
 	std::string ff_replaced("A\xEF\xBF\xBD" "B", 5);
 	CHECK_EQ(untainted(ff_input, String::L_JS, &cs), ff_replaced);
@@ -1883,12 +1883,60 @@ static void test_security_oracle_extended() {
 				SQL_Connection* connection=lang==String::L_SQL ? &sql.connection : 0;
 				String source=make_cord_string(inputs[si], String::L_TAINTED);
 				std::string out=bytes(source.cstr_to_string_body_untaint(lang, connection, &pair));
-				bool require_utf8=charsets[si]->isUTF8() && charsets[ci]->isUTF8();
+				bool require_utf8=charsets[si]->isUTF8();
 				CHECK(language_oracle_ok(lang, inputs[si], out, require_utf8));
 			}
 		}
 	}
 }
+
+static void test_untaint_client_charsets() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+	Charset& koi8r=pa_charsets.get_direct("KOI8-R");
+	Request_charsets cs1251(utf8, win1251, utf8);
+	Request_charsets cs_koi8(utf8, koi8r, utf8);
+	Request_charsets* clients[]={ &cs1251, &cs_koi8 };
+
+	struct Case {
+		std::string input;
+		std::string js;
+		std::string json;
+	};
+	static const Case cases[]={
+		{ std::string("A\xFF" "B", 3), "A\\uFFFDB", "A\\uFFFDB" },
+		{ std::string("\xD0", 1), "\\uFFFD", "\\uFFFD" },
+		{ std::string("\xE2\x80", 2), "\\uFFFD", "\\uFFFD" },
+		{ std::string("\xF0\x9F\x98", 3), "\\uFFFD", "\\uFFFD" },
+		{ std::string("\xED\xA0\x80", 3), "\\uFFFD\\uFFFD\\uFFFD", "\\uFFFD\\uFFFD\\uFFFD" },
+		{ std::string("\xC0\x80", 2), "\\uFFFD\\uFFFD", "\\uFFFD\\uFFFD" },
+		{ std::string("\xF8\x88\x80\x80\x80", 5), "\\uFFFD\\uFFFD\\uFFFD\\uFFFD\\uFFFD", "\\uFFFD\\uFFFD\\uFFFD\\uFFFD\\uFFFD" },
+		{ std::string("\xFC\x84\x80\x80\x80\x80", 6), "\\uFFFD\\uFFFD\\uFFFD\\uFFFD\\uFFFD\\uFFFD", "\\uFFFD\\uFFFD\\uFFFD\\uFFFD\\uFFFD\\uFFFD" },
+		{ std::string("A\0B", 3), "A\\x00B", "A?B" },
+		{ std::string("A\0\xFF" "B", 4), "A\\x00\\uFFFDB", "A?\\uFFFDB" }
+	};
+	for(Request_charsets* client: clients) {
+		for(const Case& item: cases) {
+			std::string js=untainted(item.input, String::L_JS, client);
+			CHECK_EQ(js, item.js);
+			CHECK(language_oracle_ok(String::L_JS, item.input, js));
+			std::string json=untainted(item.input, String::L_JSON, client);
+			CHECK_EQ(json, item.json);
+			CHECK(language_oracle_ok(String::L_JSON, item.input, json));
+		}
+		std::string ff("A\xFF" "B", 3);
+		CHECK_EQ(untainted(ff, String::L_HTML, client), ff);
+		CHECK_EQ(untainted(ff, String::L_XML, client), ff);
+		CHECK_EQ(untainted("Привет", String::L_JS, client), std::string("Привет"));
+	}
+
+	Request_charsets cs_src_win(win1251, utf8, utf8);
+	std::string cp1251("A\xCF" "B", 3);
+	CHECK_EQ(untainted(cp1251, String::L_JS, &cs_src_win), cp1251);
+	Request_charsets cs_src_win_client_win(win1251, win1251, win1251);
+	CHECK_EQ(untainted(cp1251, String::L_JSON, &cs_src_win_client_win), std::string("A\\u041FB"));
+}
+
 static void test_taint_conversion() {
 	Charset& utf8=pa_charsets.get_direct("UTF-8");
 	Request_charsets cs(utf8, utf8, utf8);
@@ -2290,6 +2338,7 @@ int main() {
 	run_test("language_operations", test_language_operations);
 	run_test("security_oracle", test_security_oracle);
 	run_test("security_oracle_extended", test_security_oracle_extended);
+	run_test("untaint_client_charsets", test_untaint_client_charsets);
 	run_test("taint_conversion", test_taint_conversion);
 	run_test("nul_contract", test_nul_contract);
 	run_test("unescape_nul", test_unescape_nul);
