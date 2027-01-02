@@ -393,6 +393,106 @@ static void test_base64_fast_paths() {
 	CHECK_EQ(line_breaks, std::string("a\nb\nc\n"));
 }
 
+static void test_replace_fast_paths() {
+	String dash("-"), plus("+"), empty_to("");
+	String src1("a-b-c-");
+	Dictionary d_dash(dash, plus);
+	CHECK_EQ(bytes(src1.replace(d_dash)), std::string("a+b+c+"));
+	CHECK_EQ(src1.replace(d_dash).length(), 6u);
+
+	// Перекрывающиеся вхождения не накладываются: поиск идёт после найденного шаблона.
+	String overlap("aaaa"), overlap_odd("aaa"), aa("aa"), b("b");
+	Dictionary d_overlap(aa, b);
+	CHECK_EQ(bytes(overlap.replace(d_overlap)), std::string("bb"));
+	CHECK_EQ(bytes(overlap_odd.replace(d_overlap)), std::string("ba"));
+
+	// Вставленный текст не сканируется повторно.
+	String x("x"), yx("yx"), a("a"), aa2("aa");
+	Dictionary d_insert(x, yx);
+	Dictionary d_grow(a, aa2);
+	CHECK_EQ(bytes(x.replace(d_insert)), std::string("yx"));
+	CHECK_EQ(bytes(a.replace(d_grow)), std::string("aa"));
+
+	// Длинный шаблон, отсутствие совпадений и удаление.
+	String short_src("abc"), long_from("abcdef"), exact("abcdef"), x_to("x");
+	Dictionary d_long(long_from, x_to);
+	CHECK_EQ(bytes(short_src.replace(d_long)), std::string("abc"));
+	CHECK_EQ(bytes(exact.replace(d_long)), std::string("x"));
+	String miss_from("zzz");
+	Dictionary d_miss(miss_from, x_to);
+	const String& missed=short_src.replace(d_miss);
+	CHECK_EQ(bytes(missed), std::string("abc"));
+	CHECK_EQ(&missed, &short_src);
+
+	String del_src("a-b-c"), only_sep("---");
+	Dictionary d_delete(dash, empty_to);
+	CHECK_EQ(bytes(del_src.replace(d_delete)), std::string("abc"));
+	CHECK_EQ(bytes(only_sep.replace(d_delete)), std::string(""));
+	CHECK_EQ(only_sep.replace(d_delete).length(), 0u);
+
+	// Пустой from в форме Dictionary(from,to) ничего не заменяет.
+	String empty_from("");
+	Dictionary d_empty(empty_from, plus);
+	CHECK_EQ(d_empty.count(), 0u);
+	CHECK_EQ(bytes(src1.replace(d_empty)), bytes(src1));
+
+	// Кириллица и UTF-8, а также CORD-разрыв внутри совпадения.
+	String ru("Привет, мир!"), mir("мир"), drug("друг");
+	Dictionary d_ru(mir, drug);
+	CHECK_EQ(bytes(ru.replace(d_ru)), std::string("Привет, друг!"));
+	String rope=make_rope_string(std::string("abcd"), String::L_CLEAN);
+	String bc("bc"), big_x("X");
+	Dictionary d_bc(bc, big_x);
+	CHECK_EQ(bytes(rope.replace(d_bc)), std::string("aXd"));
+
+	// Границы taint/языков: замена получает языки вставляемой строки,
+	// а срезы исходной строки сохраняют свои языки и смещения.
+	String src_l("a-b", String::L_CLEAN);
+	String repl_l("X", String::L_HTML);
+	repl_l.append(String("Y", String::L_TAINTED), String::L_JSON);
+	CHECK_EQ(visible_langs(repl_l), std::string("HS"));
+	Dictionary d_l(dash, repl_l);
+	const String& replaced_l=src_l.replace(d_l);
+	CHECK_EQ(bytes(replaced_l), std::string("aXYb"));
+	CHECK_EQ(visible_langs(replaced_l), std::string("0HS0"));
+
+	String src_t("a-b", String::L_CLEAN);
+	String repl_t("Z", String::L_TAINTED);
+	Dictionary d_t(dash, repl_t);
+	const String& replaced_t=src_t.replace(d_t);
+	CHECK_EQ(bytes(replaced_t), std::string("aZb"));
+	CHECK_EQ(visible_langs(replaced_t), std::string("0T0"));
+
+	String lang_src("ab", String::L_CLEAN);
+	lang_src.append(String("-cd", String::L_HTML), String::L_AS_IS);
+	lang_src.append(String("-ef", String::L_TAINTED), String::L_JSON);
+	Dictionary d_lang_dash(dash, plus);
+	const String& lang_result=lang_src.replace(d_lang_dash);
+	CHECK_EQ(bytes(lang_result), std::string("ab+cd+ef"));
+	CHECK_EQ(visible_langs(lang_result), std::string("000HH0SS"));
+
+	// Встроенный NUL в исходной строке и в замене сохраняется.
+	std::string nul_src_data("a\0b", 3);
+	String nul_src=make_cord_string(nul_src_data, String::L_CLEAN);
+	String a_from("a"), b_from("b");
+	Dictionary d_nul_a(a_from, x_to);
+	CHECK_EQ(bytes(nul_src.replace(d_nul_a)), std::string("x\0b", 3));
+	Dictionary d_nul_b(b_from, x_to);
+	CHECK_EQ(bytes(nul_src.replace(d_nul_b)), nul_src_data);
+
+	std::string repl_nul_data("X\0Y", 3);
+	String repl_nul=make_cord_string(repl_nul_data, String::L_CLEAN);
+	String sep_src("a-b");
+	Dictionary d_nul_to(dash, repl_nul);
+	CHECK_EQ(bytes(sep_src.replace(d_nul_to)), std::string("aX\0Yb", 5));
+
+	String lead_src("a");
+	std::string lead_to_data("\0X", 2);
+	String lead_to=make_cord_string(lead_to_data, String::L_CLEAN);
+	Dictionary d_lead_to(a, lead_to);
+	CHECK_EQ(bytes(lead_src.replace(d_lead_to)), std::string("\0X", 2));
+}
+
 static void test_charsets() {
 	Charset& utf8=pa_charsets.get_direct("UTF-8");
 	Charset& latin1=pa_charsets.get_direct("ISO-8859-1");
@@ -2941,6 +3041,7 @@ int main() {
 	run_test("cord_extended", test_cord_extended);
 	run_test("charsets", test_charsets);
 	run_test("charset_extended", test_charset_extended);
+	run_test("replace_fast_paths", test_replace_fast_paths);
 	run_test("base64_fast_paths", test_base64_fast_paths);
 	run_test("charset_calc_lengths", test_charset_calc_lengths);
 	run_test("taint_and_languages", test_taint_and_languages);

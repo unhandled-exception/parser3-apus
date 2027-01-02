@@ -1,0 +1,45 @@
+@main[]
+$request:charset[UTF-8]
+$response:charset[UTF-8]
+
+$s[a-b-c-]
+pair-multi: [^s.replace[-;+]]
+$overlap[aaaa]
+overlap-even: [^overlap.replace[aa;b]]
+$overlap_odd[aaa]
+overlap-odd: [^overlap_odd.replace[aa;b]]
+$grow[a]
+grow-no-rescan: [^grow.replace[a;aa]]
+$grow2[x]
+grow-prefix: [^grow2.replace[x;yx]]
+$long[abc]
+long-miss: [^long.replace[abcdef;X]]
+$exact[abcdef]
+long-equal: [^exact.replace[abcdef;X]]
+$ru[Привет, мир!]
+cyr: [^ru.replace[мир;друг]]
+$empty_from[]
+empty-from-pair: [^ru.replace[$empty_from;X]]
+$del[a-b-c]
+delete: [^del.replace[-;$empty_from]]
+
+$table[^table::create{from	to
+ab	X
+a	Y
+}]
+$tsrc[ab a ba]
+table-first: [^tsrc.replace[$table]]
+$empty_table[^table::create[nameless]{}]
+empty-table: [^ru.replace[$empty_table]]
+empty-from-table: ^try-catch{^ru.replace[^table::create[nameless]{	-}]}
+
+$nul_src[^string:unescape[uri;a%00b]]
+$nul_res[^nul_src.replace[a;X]]
+$nul_expected[^string:unescape[uri;X%00b]]
+nul-len: [^nul_res.length[]]
+nul-preserved: ^if($nul_res eq $nul_expected){yes}{no}
+$nul_to[^string:unescape[uri;X%00Y]]
+$nul_to_res[^nul_src.replace[a;$nul_to]]
+$nul_to_expected[^string:unescape[uri;X%00Y%00b]]
+nul-to-len: [^nul_to_res.length[]]
+nul-to-preserved: ^if($nul_to_res eq $nul_to_expected){yes}{no}
