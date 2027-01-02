@@ -1032,7 +1032,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       publishedGenByCanonical.set(canonical, snapshot.docGen);
       return;
     }
-    // Non-file документы (untitled) используют точный URI как ключ.
+    // Документы вне файловой системы (untitled) используют точный URI как ключ.
     for (const buffer of snapshot.buffers) {
       const state = documents.ensureParsed(buffer.uri, { notify: false });
       if (state) {

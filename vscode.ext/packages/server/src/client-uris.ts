@@ -179,7 +179,7 @@ export class ClientUriMapper {
         return this.codec.normalizeForCompare(this.urlCodec.fileURLToPath(uri));
       }
     } catch {
-      // Non-file URI: сохраняем строку как есть.
+      // URI не-файла: сохраняем строку как есть.
     }
     return uri;
   }
@@ -295,7 +295,7 @@ export class ClientUriMapper {
           }
         }
       } catch {
-        // Non-file или повреждённый контекст: оставляем первый алиас.
+        // URI не-файла или повреждённый контекст: оставляем первый алиас.
       }
     }
     return {
