@@ -184,7 +184,7 @@ describe('server lintWorkspace single-flight', () => {
       expect(activeResult.cancelled).toBe(false);
       expect(activeResult.summary.checkedFiles).toBe(2);
       const cleared = await clearedPromise;
-      expect(cleared.cleared).toBeGreaterThan(0);
+      expect(cleared.cleared).toBe(2);
       expect(lintSpy).toHaveBeenCalledTimes(1);
       expect(collectSpy).toHaveBeenCalledTimes(2);
       expect(sendNotificationSpy).toHaveBeenCalled();

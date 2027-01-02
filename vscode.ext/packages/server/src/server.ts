@@ -331,15 +331,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let workspaceFoldersSubscribed = false;
   let suppressCatalogWorkspaceTask = false;
   let stateQueueTail: Promise<void> = Promise.resolve();
-  let stateQueueDepth = 0;
   const enqueueStateTask = <T>(task: () => Promise<T> | T): Promise<T> => {
     const run = async (): Promise<T> => {
-      stateQueueDepth++;
-      try {
-        return await task();
-      } finally {
-        stateQueueDepth--;
-      }
+      return await task();
     };
     const result = stateQueueTail.then(run, run);
     stateQueueTail = result.then(
@@ -348,6 +342,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
     return result;
   };
+  // Внешние и таймерные задачи обязаны проходить через FIFO-очередь целиком;
+  // внутри уже выполняющейся FIFO-задачи workspace обновляется напрямую.
   const runWorkspaceTask = <T>(task: () => Promise<T>): Promise<T> => {
     const execute = async (): Promise<T> => {
       workspaceBusy = true;
@@ -357,7 +353,6 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         workspaceBusy = false;
       }
     };
-    if (stateQueueDepth > 0) return execute();
     const run = enqueueStateTask(execute);
     workspaceReady = run.then(
       () => undefined,
@@ -1549,6 +1544,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     documents.open(uri, doc.text, doc.version);
     if (canonical) {
       void enqueueStateTask(() => {
+        if (!documents.has(uri) && mapper.openUrisFor(canonical).length === 0) return;
         const scanned = workspaceScan.get(canonical);
         if (!scanned) return;
         workspaceScan.delete(canonical);

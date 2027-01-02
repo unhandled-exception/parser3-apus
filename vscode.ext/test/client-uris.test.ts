@@ -74,6 +74,36 @@ describe('ClientUriMapper', () => {
     expect(mapper.primaryUriFor(canonical)).toBe(fileUri(canonical));
   });
 
+  it('picks the request root alias for same canonical root in both registration orders', () => {
+    const dir = fileUri('/real/project');
+    const link = fileUri('/link/project');
+    for (const roots of [
+      [
+        { uri: link, canonicalPath: '/real/project' },
+        { uri: dir, canonicalPath: '/real/project' },
+      ],
+      [
+        { uri: dir, canonicalPath: '/real/project' },
+        { uri: link, canonicalPath: '/real/project' },
+      ],
+    ]) {
+      const mapper = posixMapper();
+      mapper.setClientRoots(roots);
+      expect(
+        mapper.toClientUri(
+          { canonicalPath: '/real/project/src/file.p' },
+          { uri: fileUri('/link/project/src/file.p'), canonicalPath: '/real/project/src/file.p' },
+        ),
+      ).toBe(fileUri('/link/project/src/file.p'));
+      expect(
+        mapper.toClientUri(
+          { canonicalPath: '/real/project/src/file.p' },
+          { uri: fileUri('/real/project/src/other.p'), canonicalPath: '/real/project/src/other.p' },
+        ),
+      ).toBe(fileUri('/real/project/src/file.p'));
+    }
+  });
+
   it('uses nested roots with the longest canonical root and keeps request self', () => {
     const mapper = posixMapper();
     mapper.setClientRoots([
