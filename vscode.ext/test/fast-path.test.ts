@@ -162,6 +162,8 @@ describe('fast hover and quick fix paths', () => {
       '  $self.field[1]',
       '  $field',
       '  ${field}',
+      '@other[]',
+      '  $field',
       '',
     ].join('\n');
     const { workspace, project, uri, file } = createSingleFileWorkspace('self.p', text);
@@ -169,7 +171,7 @@ describe('fast hover and quick fix paths', () => {
     for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
     rules['implicit-self-field'] = 'warning';
     const diagnostics = collectDiagnostics({ file, project, rules });
-    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics).toHaveLength(3);
     const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
     const buildVariableIndex = vi.spyOn(variables, 'buildVariableIndex');
     const getFiles = vi.spyOn(project, 'getFiles');
@@ -184,8 +186,15 @@ describe('fast hover and quick fix paths', () => {
         expect.arrayContaining([
           'Заменить на $self.field',
           'Заменить все «$field» на «$self.field» в\u00a0методе',
+          'Заменить все «$field» на «$self.field» в\u00a0классе ImplicitBulk',
         ]),
       );
+      const classAction = actions.find(
+        (action) =>
+          action.title ===
+          'Заменить все «$field» на «$self.field» в\u00a0классе ImplicitBulk',
+      )!;
+      expect(classAction.edit!.changes![uri]).toHaveLength(3);
       expect(collectSpy).not.toHaveBeenCalled();
       expect(buildVariableIndex).not.toHaveBeenCalled();
       expect(getFiles).not.toHaveBeenCalled();

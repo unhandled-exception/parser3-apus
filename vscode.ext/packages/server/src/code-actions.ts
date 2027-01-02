@@ -66,6 +66,20 @@ function diagnosticRange(file: IndexedFile, diagnostic: Diagnostic): Range {
   };
 }
 
+function diagnosticOffsetAt(
+  text: string,
+): (position: { line: number; character: number }) => number {
+  const lineStarts = [0];
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === '\n') lineStarts.push(index + 1);
+  }
+  return (position) => {
+    const lineStart = lineStarts[position.line];
+    if (lineStart === undefined) return text.length;
+    return Math.min(text.length, lineStart + Math.max(0, position.character));
+  };
+}
+
 export function resolveCodeActionDiagnostics(
   file: IndexedFile,
   contextDiagnostics: readonly Diagnostic[],
@@ -655,6 +669,82 @@ function implicitSelfBulkQuickFix(
   };
 }
 
+function implicitSelfDiagnosticRanges(
+  file: IndexedFile,
+  diagnostics: Diagnostic[],
+  name: string,
+  accept: (range: Range) => boolean,
+): Range[] {
+  const offsetAt = diagnosticOffsetAt(file.text);
+  const seen = new Set<string>();
+  const ranges: Range[] = [];
+  for (const candidate of diagnostics) {
+    if (
+      candidate.source !== 'parser3-apus' ||
+      candidate.code !== 'implicit-self-field'
+    ) {
+      continue;
+    }
+    const candidateRange: Range = {
+      start: offsetAt(candidate.range.start),
+      end: offsetAt(candidate.range.end),
+    };
+    if (!accept(candidateRange)) continue;
+    if (file.text.slice(candidateRange.start, candidateRange.end) !== name) continue;
+    const key = `${candidateRange.start}:${candidateRange.end}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    ranges.push(candidateRange);
+  }
+  ranges.sort((a, b) => a.start - b.start);
+  return ranges;
+}
+
+function implicitSelfClassQuickFix(
+  file: IndexedFile,
+  diagnostic: Diagnostic,
+  diagnostics: Diagnostic[],
+  name: string,
+  currentMethod: MethodDeclaration,
+): CodeAction | undefined {
+  const className = currentMethod.className;
+  if (!className) return undefined;
+  const ranges = implicitSelfDiagnosticRanges(
+    file,
+    diagnostics,
+    name,
+    (candidateRange) =>
+      file.parse.enclosingMethod(candidateRange.start)?.className === className,
+  );
+  if (ranges.length < 2) return undefined;
+  const hasOutsideCurrentMethod = ranges.some(
+    (candidateRange) =>
+      candidateRange.end <= currentMethod.range.start ||
+      candidateRange.start >= currentMethod.range.end,
+  );
+  if (!hasOutsideCurrentMethod) return undefined;
+  const isPartial = file.parse.symbols.classes.some(
+    (declaration) =>
+      declaration.name === className &&
+      (declaration.isPartial || declaration.options.includes('partial')),
+  );
+  const location = isPartial
+    ? `partial-классе ${className} (${path.basename(file.path)})`
+    : `классе ${className}`;
+  return {
+    title: `Заменить все «$${name}» на «$self.${name}» в\u00a0${location}`,
+    kind: CodeActionKind.QuickFix,
+    diagnostics: [diagnostic],
+    edit: {
+      changes: {
+        [file.uri]: ranges.map((target) =>
+          TextEdit.replace(rangeToLsp(file, target), `self.${name}`),
+        ),
+      },
+    },
+  };
+}
+
 function deleteCommentLineQuickFix(
   file: IndexedFile,
   diagnostic: Diagnostic,
@@ -728,6 +818,14 @@ function specificDiagnosticQuickFixes(
     if (method) {
       const bulk = implicitSelfBulkQuickFix(file, diagnostic, diagnostics, method, name);
       if (bulk) actions.push(bulk);
+      const classBulk = implicitSelfClassQuickFix(
+        file,
+        diagnostic,
+        diagnostics,
+        name,
+        method,
+      );
+      if (classBulk) actions.push(classBulk);
     }
   } else if (code === 'missing-locals') {
     const decl = file.parse.symbols.classes.find(
@@ -907,10 +1005,14 @@ function diagnosticQuickFixes(
 ): CodeAction[] {
   const actions: CodeAction[] = [];
   const seen = new Set<string>();
+  const offsetAt = diagnosticOffsetAt(file.text);
   for (const diagnostic of diagnostics) {
     if (isCancelled?.()) return [];
     if (diagnostic.source !== 'parser3-apus' || typeof diagnostic.code !== 'string') continue;
-    const range = diagnosticRange(file, diagnostic);
+    const range: Range = {
+      start: offsetAt(diagnostic.range.start),
+      end: offsetAt(diagnostic.range.end),
+    };
     if (offset < range.start || offset > range.end) continue;
     const key = `${diagnostic.code}:${range.start}:${range.end}`;
     if (seen.has(key)) continue;
