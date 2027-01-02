@@ -1,0 +1,105 @@
+From e82dd153a891a9786371e4ea5f9f143ccdcf2f66 Mon Sep 17 00:00:00 2001
+From: Oleg Volchkov <oleg@volchkov.net>
+Date: Sat, 2 Jan 2027 10:52:58 +0300
+Subject: [PATCH] cord: fix bounds and flat-string edge cases
+
+CORD had several edge-case violations of its invariants: the CORD_chars
+cache was one entry short for length 15, fill callbacks wrote before
+checking zero or exhausted capacity, CORD_concatenation_protect() mistook
+flat strings whose second byte is 0x01 for concatenation nodes and
+dereferenced CORD_EMPTY, and untaint passed an empty C literal as a CORD
+node.
+
+- src/lib/cord/cordxtra.c: grow cord_chars_cache to [256][16] so cached
+  lengths 1..15 stay in bounds; in CORD_fill_proc() and
+  CORD_batched_fill_proc() return 1 before touching s or buf when count >=
+  len, and write at most len bytes.
+- src/lib/cord/cordbscs.c: check x && !CORD_IS_STRING(x) &&
+  IS_RW_CONCATENATION(x) in CORD_concatenation_protect(), keeping flat
+  strings and CORD_EMPTY untouched while still protecting real RW
+  concatenation nodes.
+- src/main/untaint.C: add string_to_cord() returning AS_CORD(s), so an
+  empty or null C string from Charset::escape()/escape_JSON() becomes
+  CORD_EMPTY instead of an invalid node read by CORD_ec_append_cord().
+
+The CORD format, public API and results on valid inputs do not change; the
+patch adds no tests or documentation to the Parser3 tree.
+
+---
+ src/lib/cord/cordbscs.c |  2 +-
+ src/lib/cord/cordxtra.c | 14 +++++++++++---
+ src/main/untaint.C      |  5 ++++-
+ 3 files changed, 16 insertions(+), 5 deletions(-)
+
+diff --git a/src/lib/cord/cordbscs.c b/src/lib/cord/cordbscs.c
+index 05084f21c..6fa272e01 100644
+--- a/src/lib/cord/cordbscs.c
++++ b/src/lib/cord/cordbscs.c
+@@ -291,7 +291,7 @@ CORD CORD_cat(CORD x, CORD y)
+ 
+ #ifdef CORD_CAT_OPTIMIZATION
+ void CORD_concatenation_protect(CORD x){
+-	if(IS_RW_CONCATENATION(x))
++	if(x && !CORD_IS_STRING(x) && IS_RW_CONCATENATION(x))
+ 		((struct Concatenation*)x)->header = CONCAT_HDR_RO;
+ }
+ 
+diff --git a/src/lib/cord/cordxtra.c b/src/lib/cord/cordxtra.c
+index 96ad54beb..189191c39 100644
+--- a/src/lib/cord/cordxtra.c
++++ b/src/lib/cord/cordxtra.c
+@@ -91,6 +91,9 @@ int CORD_fill_proc(char c, void * client_data)
+     register CORD_fill_data * d = (CORD_fill_data *)client_data;
+     register size_t count = d -> count;
+     
++    if (count >= d -> len) {
++        return(1);
++    }
+     (d -> buf)[count] = c;
+     d -> count = ++count;
+     if (count >= d -> len) {
+@@ -105,9 +108,14 @@ int CORD_batched_fill_proc(const char*  s, void * client_data)
+     register CORD_fill_data * d = (CORD_fill_data *)client_data;
+     register size_t count = d -> count;
+     register size_t max = d -> len;
+-    register char * buf = d -> buf;
+-    register const char*  t = s;
++    register char * buf;
++    register const char*  t;
+     
++    if (count >= max) {
++        return(1);
++    }
++    buf = d -> buf;
++    t = s;
+     while((buf[count] = *t++) != '\0') {
+         count++;
+         if (count >= max) {
+@@ -433,7 +441,7 @@ char CORD_nul_func(size_t i, void * client_data)
+ }
+ 
+ #ifdef CORD_CHARS_CACHE
+-static char* cord_chars_cache[256][15]={0};
++static char* cord_chars_cache[256][16]={0};
+ #endif
+ 
+ CORD CORD_chars(char c, size_t i)
+diff --git a/src/main/untaint.C b/src/main/untaint.C
+index 759ba094d..9faff4df6 100644
+--- a/src/main/untaint.C
++++ b/src/main/untaint.C
+@@ -71,7 +71,10 @@ extern "C" { // author forgot to do that
+ 	}
+ 
+ #define to_char(c)  { CORD_ec_append(info->result, c); whitespace=false; }
+-#define to_string(s)  { CORD_ec_append_cord(info->result, (CORD)(s)); whitespace=false; }
++static inline CORD string_to_cord(const char* s) {
++	return AS_CORD(s);
++}
++#define to_string(s)  { CORD_ec_append_cord(info->result, string_to_cord(s)); whitespace=false; }
+ #define _default CORD_ec_append(info->result, c)
+ 
+ /// \u2028 and \u2029 (line/paragraph separators) and the next ones in utf-8 as \u20XX: they end a js string, see bug #1023;
+-- 
+2.98.0
+

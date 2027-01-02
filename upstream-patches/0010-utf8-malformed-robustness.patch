@@ -1,0 +1,542 @@
+From 8a14a40859b300c0bb8a9dd26673a97a2585cd29 Mon Sep 17 00:00:00 2001
+From: Oleg Volchkov <oleg@volchkov.net>
+Date: Sat, 2 Jan 2027 10:52:58 +0300
+Subject: [PATCH] string: handle malformed and truncated UTF-8 safely
+
+change_case_UTF8() read and wrote UTF-8 bytes without checking available
+input or output space; skipUTF8Char() dereferenced *srcPtr before srcEnd
+and advanced past the end for truncated sequences, so lengthUTF8() and
+String::length/mid/right/pos/rpos read beyond the buffer.
+calc_escaped_length_UTF8() and calc_JSON_escaped_length_UTF8() reserved 6
+bytes for every 2- or 3-byte sequence, while append_hex_utf16() writes 12
+bytes for values above U+FFFF; malformed sequences decoded from 2-3 bytes
+could overflow the output buffer. In untaint, JS/JSON passed invalid UTF-8
+through or truncated the tail for non-UTF-8 clients.
+
+- src/main/pa_charset.C: check input and output bounds before reading or
+  writing in change_case_UTF8(), copy truncated sequences and non-ASCII
+  bytes with trailingBytes == 0 byte by byte, and compare the number of
+  bytes read and written at the end; in skipUTF8Char() check srcPtr >=
+  srcEnd and trailingBytes <= srcEnd - srcPtr before dereferencing and
+  treat NUL as an ordinary byte.
+- src/main/pa_string.C: keep String::right(), pos() and rpos() consistent
+  with the prefix before a truncated tail; a match only inside the
+  truncated tail is not reported.
+- src/main/pa_charset.C: reserve 12 bytes in
+  calc_escaped_length_UTF8()/calc_JSON_escaped_length_UTF8() when the
+  decoded value exceeds U+FFFF and 6 bytes otherwise, matching
+  escape_UTF8()/escape_JSON_UTF8().
+- src/main/untaint.C: add a strict utf8_next_sequence() decoder and
+  validate JS/JSON whenever source().isUTF8(), independent of client
+  charset; replace each maximal ill-formed subsequence with U+FFFD while
+  preserving the tail. UTF-8 clients emit EF BF BD; non-UTF-8 clients emit
+  \uFFFD in JS, and JSON validates the fragment before
+  Charset::escape_JSON while keeping \uXXXX for non-ASCII. Valid UTF-8,
+  U+2028/U+2029 escaping, HTML/XML and non-UTF-8 sources are unchanged.
+- tests/185.html, tests/results/185.processed,
+  tests/results/339.processed, tests/results/343.processed: update
+  expected results for length(utf8), mid/right and json:string with
+  U+FFFD.
+
+NUL escaping in JS/JSON (JS \x00, UTF-8 JSON \u0000 and JSON ? for
+non-UTF-8 clients) comes from 0009-nul-bytes-are-data when the patches are
+applied as a series; standalone 0010 changes UTF-8 validation only. The
+CORD format, public API and error texts do not change; the patch adds no
+new tests or documentation to the Parser3 tree.
+
+---
+ src/main/pa_charset.C       |  56 ++++++++++++---
+ src/main/pa_string.C        |  16 ++++-
+ src/main/untaint.C          | 137 +++++++++++++++++++++++++++++++++---
+ tests/185.html              |   2 +-
+ tests/results/185.processed |  22 +++---
+ tests/results/339.processed |  10 +--
+ tests/results/343.processed |   6 +-
+ 7 files changed, 205 insertions(+), 44 deletions(-)
+
+diff --git a/src/main/pa_charset.C b/src/main/pa_charset.C
+index b0e66a3a4..eae51c426 100644
+--- a/src/main/pa_charset.C
++++ b/src/main/pa_charset.C
+@@ -523,10 +523,12 @@ static unsigned int readUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd,
+ 
+ // skip UTF8 char and return length of this char (in bytes)
+ static unsigned int skipUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd){
+-	if(!srcPtr || !*srcPtr || srcPtr>=srcEnd)
++	if(!srcPtr || srcPtr>=srcEnd)
+ 		return 0;
+ 
+ 	unsigned int trailingBytes=gUTFBytes[*srcPtr]+1;
++	if(trailingBytes > (size_t)(srcEnd-srcPtr))
++		return 0;
+ 	srcPtr+=trailingBytes;
+ 
+ 	return trailingBytes;
+@@ -565,7 +567,7 @@ size_t Charset::calc_escaped_length_UTF8(XMLByte* src, size_t src_length){
+ 		if(i.getCharSize()==1)
+ 			dest_length+=!need_escape(i.getFirstByte())?1/*as-is*/:3/*%XX*/;
+ 		else
+-			dest_length+=i.getCharSize()>3 ? 12 : 6; // %uXXXX or a surrogate pair
++			dest_length+=i.next()>0xFFFF ? 12 : 6; // %uXXXX or a surrogate pair
+ 	}
+ 
+ 	return dest_length;
+@@ -682,7 +684,7 @@ size_t Charset::calc_JSON_escaped_length_UTF8(XMLByte* src, size_t src_length){
+ 			XMLByte first_byte=i.getFirstByte();
+ 			dest_length+=need_json_escape(first_byte) ? 2 : (first_byte < 0x20 && first_byte /* 0 replacement char is '?' */) ? 6 : 1;
+ 		} else
+-			dest_length+=i.getCharSize()>3 ? 12 : 6; // \uXXXX or a surrogate pair
++			dest_length+=i.next()>0xFFFF ? 12 : 6; // \uXXXX or a surrogate pair
+ 	}
+ 
+ 	return dest_length;
+@@ -896,6 +898,14 @@ static void change_case_UTF8(XMLCh src, XMLByte*& outPtr, const Charset::UTF8Cas
+ 	store_UTF8(change_case_UTF8(src, table), outPtr);
+ }
+ 
++static bool copy_UTF8_bytes(const XMLByte* src, size_t count, XMLByte*& outPtr, const XMLByte* outEnd) {
++	if((size_t)(outEnd - outPtr) < count)
++		return false;
++	for(size_t i=0; i<count; i++)
++		*outPtr++=src[i];
++	return true;
++}
++
+ void change_case_UTF8(const XMLByte* srcData, size_t srcLen, XMLByte* toFill, size_t toFillLen, const Charset::UTF8CaseTable& table) {
+ 	const XMLByte* srcPtr=srcData;
+ 	const XMLByte* srcEnd=srcData+srcLen;
+@@ -915,7 +925,24 @@ void change_case_UTF8(const XMLByte* srcData, size_t srcLen, XMLByte* toFill, si
+ 		
+ 		// See how many trailing src bytes this sequence is going to require
+ 		const unsigned int trailingBytes = gUTFBytes[firstByte];
++		const size_t available = (size_t)(srcEnd - srcPtr);
++
++		// Bytes with no sequence (0x80..0xBF) and truncated tails are copied as-is
++		size_t raw_len=0;
++		if(trailingBytes==0)
++			raw_len=1;
++		else if(available<=trailingBytes)
++			raw_len=available;
++		if(raw_len) {
++			const bool copied=copy_UTF8_bytes(srcPtr, raw_len, outPtr, outEnd);
++			srcPtr+=raw_len;
++			if(!copied)
++				break;
++			continue;
++		}
+ 		
++		const XMLByte* sequence=srcPtr;
++
+ 		// Looks ok, so lets build up the value
+ 		uint tmpVal=0;
+ 		switch(trailingBytes) {
+@@ -932,15 +959,24 @@ void change_case_UTF8(const XMLByte* srcData, size_t srcLen, XMLByte* toFill, si
+ 		}
+ 		tmpVal-=gUTFOffsets[trailingBytes];
+ 		
+-		//  If it will fit into a single char, then change its case
+-		if(!(tmpVal & 0xFFFF0000))
+-			change_case_UTF8(tmpVal, outPtr, table);
+-		else // the case table is 16-bit, the chars after U+FFFF (emoji) are kept as-is
+-			for(const XMLByte* from=srcPtr-trailingBytes-1; from<srcPtr; )
+-				*outPtr++=*from++;
++		const size_t char_size=trailingBytes+1;
++		if(tmpVal & 0xFFFF0000) {
++			// the case table is 16-bit, the chars after U+FFFF (emoji) are kept as-is
++			if(!copy_UTF8_bytes(sequence, char_size, outPtr, outEnd))
++				break;
++		} else {
++			XMLByte encoded[6];
++			XMLByte* encodedPtr=encoded;
++			store_UTF8(change_case_UTF8(tmpVal, table), encodedPtr);
++			const size_t encoded_size=encodedPtr-encoded;
++			if(encoded_size!=char_size)
++				break; // preserve end pointers do not match for complete malformed sequences
++			if(!copy_UTF8_bytes(encoded, encoded_size, outPtr, outEnd))
++				break;
++		}
+ 	}
+ 	
+-	if(srcPtr!=outPtr)
++	if((size_t)(srcPtr-srcData)!=(size_t)(outPtr-toFill))
+ 		throw Exception(0, 0, "change_case_UTF8 error: end pointers do not match");
+ }
+ 
+diff --git a/src/main/pa_string.C b/src/main/pa_string.C
+index d9097f53b..132f45623 100644
+--- a/src/main/pa_string.C
++++ b/src/main/pa_string.C
+@@ -445,6 +445,7 @@ String& String::mid(Charset& charset, size_t from, size_t to) const {
+ // n in characters, not in bytes (it's important for utf-8)
+ const String& String::right(Charset& charset, size_t n) const {
+ 	size_t self_length=body.length();
++	size_t end=self_length;
+ 	size_t from;
+ 
+ 	if(charset.isUTF8()){
+@@ -462,11 +463,20 @@ const String& String::right(Charset& charset, size_t n) const {
+ 				break;
+ 		}
+ 		size_t count=lengthUTF8(sync, src_end);
++		end=(sync-src_begin)+getUTF8BytePos(sync, src_end, count);
+ 		from=(sync-src_begin)+(count>n ? getUTF8BytePos(sync, src_end, count-n) : 0);
+ 	} else
+ 		from=self_length>n ? self_length-n : 0;
+ 
+-	return from ? mid(from, self_length) : *this;
++	return from ? mid(from, end) : (end==self_length ? *this : mid(0, end));
++}
++
++static size_t getUTF8CharPosOrNotFound(const XMLByte* srcPtr, const XMLByte* srcEnd, size_t bytePos) {
++	try {
++		return getUTF8CharPos(srcPtr, srcEnd, bytePos);
++	} catch(const Exception&) {
++		return STRING_NOT_FOUND;
++	}
+ }
+ 
+ size_t String::pos(const String::Body substr, size_t this_offset, Language lang) const {
+@@ -500,7 +510,7 @@ size_t String::pos(Charset& charset, const String& substr, size_t this_offset, L
+ 		size_t result=pos(substr.body, this_offset, lang);
+ 		return (result==CORD_NOT_FOUND)
+ 			? STRING_NOT_FOUND
+-			: getUTF8CharPos(srcPtr, srcEnd, result); // convert 'result' from 'bytes' to 'characters'
++			: getUTF8CharPosOrNotFound(srcPtr, srcEnd, result); // convert 'result' from 'bytes' to 'characters'
+ 	} else {
+ 		size_t result=pos(substr.body, this_offset, lang);
+ 		return (result==CORD_NOT_FOUND)
+@@ -520,7 +530,7 @@ size_t String::rpos(Charset& charset, const String& substr, size_t this_offset)
+ 		size_t result=body.rpos(substr.body, this_offset);
+ 		return (result==STRING_NOT_FOUND)
+ 			? STRING_NOT_FOUND
+-			: getUTF8CharPos(srcPtr, srcEnd, result); // convert 'result' from 'bytes' to 'characters'
++			: getUTF8CharPosOrNotFound(srcPtr, srcEnd, result); // convert 'result' from 'bytes' to 'characters'
+ 	} else
+ 		return body.rpos(substr.body, this_offset);
+ }
+diff --git a/src/main/untaint.C b/src/main/untaint.C
+index 759ba094d..d5d75278f 100644
+--- a/src/main/untaint.C
++++ b/src/main/untaint.C
+@@ -26,6 +26,12 @@ extern "C" { // author forgot to do that
+ 
+ // defines
+ 
++inline void ec_append_raw(CORD_ec& result, char c) {
++	if(result[0].ec_bufptr == result[0].ec_buf + CORD_BUFSZ)
++		CORD_ec_flush_buf(result);
++	*(result[0].ec_bufptr++)=c;
++}
++
+ #undef CORD_ec_append
+ // redefining to intercept flushes and implement whitespace optimization
+ // of all consequent white space chars leaving only first one
+@@ -43,12 +49,8 @@ extern "C" { // author forgot to do that
+ 		whitespace=false; \
+ 		break; \
+ 	} \
+-	if(!skip) { \
+-		if ((x)[0].ec_bufptr == (x)[0].ec_buf + CORD_BUFSZ) { \
+-	  		CORD_ec_flush_buf(x); \
+-		} \
+-		*((x)[0].ec_bufptr)++ = (c); \
+-	} \
++	if(!skip) \
++		ec_append_raw(x, c); \
+     }
+ 
+ #define escape_fragment(action) \
+@@ -286,6 +288,80 @@ inline void pa_CORD_pos_advance(CORD_pos pos, size_t n) {
+ 	}
+ }
+ 
++struct Utf8_sequence {
++	size_t length;
++	bool valid;
++};
++
++static bool utf8_continuation_byte(unsigned char c) {
++	return (c & 0xC0)==0x80;
++}
++
++static Utf8_sequence utf8_next_sequence(const String::Body* body, size_t index, size_t available) {
++	unsigned char first=(unsigned char)body->fetch(index);
++	if(first<0x80)
++		return {1, true};
++	if(first>=0xC2 && first<=0xDF) {
++		if(available<2)
++			return {1, false};
++		return utf8_continuation_byte((unsigned char)body->fetch(index+1))
++			? Utf8_sequence{2, true}
++			: Utf8_sequence{1, false};
++	}
++	if(first>=0xE0 && first<=0xEF) {
++		if(available<2)
++			return {1, false};
++		unsigned char second=(unsigned char)body->fetch(index+1);
++		unsigned char min_second=first==0xE0?0xA0:0x80;
++		unsigned char max_second=first==0xED?0x9F:0xBF;
++		if(second<min_second || second>max_second)
++			return {1, false};
++		if(available<3)
++			return {2, false};
++		return utf8_continuation_byte((unsigned char)body->fetch(index+2))
++			? Utf8_sequence{3, true}
++			: Utf8_sequence{2, false};
++	}
++	if(first>=0xF0 && first<=0xF4) {
++		if(available<2)
++			return {1, false};
++		unsigned char second=(unsigned char)body->fetch(index+1);
++		unsigned char min_second=first==0xF0?0x90:0x80;
++		unsigned char max_second=first==0xF4?0x8F:0xBF;
++		if(second<min_second || second>max_second)
++			return {1, false};
++		if(available<3)
++			return {2, false};
++		if(!utf8_continuation_byte((unsigned char)body->fetch(index+2)))
++			return {2, false};
++		if(available<4)
++			return {3, false};
++		return utf8_continuation_byte((unsigned char)body->fetch(index+3))
++			? Utf8_sequence{4, true}
++			: Utf8_sequence{3, false};
++	}
++	return {1, false};
++}
++
++static String::Body sanitize_utf8_fragment(const String::Body& body, size_t begin, size_t length) {
++	CORD_ec result;
++	CORD_ec_init(result);
++	size_t offset=0;
++	while(offset<length) {
++		Utf8_sequence seq=utf8_next_sequence(&body, begin+offset, length-offset);
++		if(seq.valid) {
++			for(size_t i=0; i<seq.length; i++)
++				ec_append_raw(result, (char)body.fetch(begin+offset+i));
++		} else {
++			ec_append_raw(result, '\xEF');
++			ec_append_raw(result, '\xBF');
++			ec_append_raw(result, '\xBD');
++		}
++		offset+=seq.length;
++	}
++	return String::Body(CORD_ec_to_cord(result));
++}
++
+ #ifndef DOXYGEN
+ struct Cstr_to_string_body_block_info {
+ 	// input
+@@ -305,6 +381,42 @@ struct Cstr_to_string_body_block_info {
+ };
+ #endif
+ 
++#define escape_fragment_utf8(action) \
++	for(; fragment_length; ) { \
++		char c=CORD_pos_fetch(info->pos); \
++		unsigned char first=(unsigned char)c; \
++		fragment_length--; \
++		if(validate_utf8 && first>=0x80){ \
++			size_t index=CORD_pos_to_index(info->pos); \
++			Utf8_sequence seq=utf8_next_sequence(info->body, index, fragment_length+1); \
++			if(seq.valid && first==0xE2 && seq.length==3 \
++				&& (unsigned char)info->body->fetch(index+1)==0x80){ \
++				unsigned char c2=(unsigned char)info->body->fetch(index+2); \
++				if(c2>=0xA8 && c2<=0xAF){ \
++					to_string("\\u20"); \
++					to_hex(c2-0x80); \
++					pa_CORD_pos_advance(info->pos, 3); \
++					fragment_length-=2; \
++					continue; \
++				} \
++			} \
++			if(seq.valid) \
++				ec_append(info->result, optimize, whitespace, info->pos, seq.length); \
++			else { \
++				if(!info->charsets->client().isUTF8()) { \
++					to_string("\\uFFFD"); \
++				} else { \
++					to_string("\xEF\xBF\xBD"); \
++				} \
++				pa_CORD_pos_advance(info->pos, seq.length); \
++			} \
++			fragment_length-=seq.length-1; \
++			continue; \
++		} \
++		action \
++		CORD_next(info->pos); \
++	}
++
+ // @todo: replace info->body->mid with something that uses info->pos
+ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, Cstr_to_string_body_block_info* info) {
+ 	bool& whitespace=info->whitespace;
+@@ -314,6 +426,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 	bool optimize=(to_lang & String::L_OPTIMIZE_BIT)!=0;
+ 	if(!optimize)
+ 		whitespace=false;
++	bool validate_utf8=false;
+ 		
+ 	switch(to_lang & ~String::L_OPTIMIZE_BIT) {
+ 	case String::L_CLEAN:
+@@ -390,7 +503,8 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 		break;
+ 	case String::L_JS:
+ 		// quotes, < > & as \xXX: safe both inside <script> and in a quoted html attribute
+-		escape_fragment(switch(c) {
++		validate_utf8=info->charsets && info->charsets->source().isUTF8();
++		escape_fragment_utf8(switch(c) {
+ 			case '\n': to_string("\\n");  break;
+ 			case '"': to_string("\\x22");  break;
+ 			case '\'': to_string("\\x27");  break;
+@@ -459,9 +573,10 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 		// tainted, untaint language: json <http://json.org/>
+ 		// escape '"' '\' '/' '\n' '\t' '\r' '\b' '\f' chars and escape chars as \uXXXX if output charset != UTF-8
+ 		{
++			validate_utf8=info->charsets && info->charsets->source().isUTF8();
+ 			if(info->charsets==NULL || info->charsets->client().isUTF8()){
+ 				// escaping to \uXXXX is not needed
+-				escape_fragment(switch((unsigned char)c) {
++				escape_fragment_utf8(switch((unsigned char)c) {
+ 					case '\n': to_string("\\n");  break;
+ 					case '"' : to_string("\\\""); break;
+ 					case '\\': to_string("\\\\"); break;
+@@ -481,10 +596,12 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 						break;
+ 				});
+ 			} else {
+-				const char *fragment_str=info->body->mid(info->fragment_begin, fragment_length).cstr();
++				String::Body fragment=validate_utf8
++					? sanitize_utf8_fragment(*info->body, info->fragment_begin, fragment_length)
++					: info->body->mid(info->fragment_begin, fragment_length);
+ 				// skip source [we use recoded version]
+ 				pa_CORD_pos_advance(info->pos, fragment_length);
+-				to_string(Charset::escape_JSON(String::C(fragment_str, fragment_length), info->charsets->source()).str);
++				to_string(Charset::escape_JSON(String::C(fragment.cstr(), fragment.length()), info->charsets->source()).str);
+ 			}
+ 		}
+ 		break;
+diff --git a/tests/185.html b/tests/185.html
+index a8ecd7c07..4295b1aa2 100644
+--- a/tests/185.html
++++ b/tests/185.html
+@@ -119,7 +119,7 @@ $str[о сколько нам открытий чудных...10.11.2005]
+ <hr />
+ ^rem{ *** not valid utf-8: bytes 80-BF without the leading byte are characters of their own, as length counts them *** }
+ ^strays[^#80^#81a^#82й^#83^#84€^#85]
+-^rem{ *** the last character is cut off by the end of the string: length counts it as a whole *** }
++^rem{ *** a truncated sequence at the end is not a character: length, mid and right use the prefix before it *** }
+ ^strays[a€^#E2^#80]
+ ^strays[й^#F0^#9F]
+ ^rem{ *** a leading byte takes the following bytes, even not continuation ones, as length counts them *** }
+diff --git a/tests/results/185.processed b/tests/results/185.processed
+index 0eeb29694..97af49257 100644
+--- a/tests/results/185.processed
++++ b/tests/results/185.processed
+@@ -1,5 +1,5 @@
+ Content-Type: text/html; charset=UTF-8
+-Content-Length: 10459
++Content-Length: 10283
+ 
+ <pre>$str[ab&quot;"cd&amp;&ef] [10]</pre>
+ ^str.left[]: error<br />
+@@ -277,19 +277,17 @@ $str[о сколько нам открытий чудных...10.11.2005] [42]
+ 9: '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] same as mid<br />
+ 10: '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] same as mid<br />
+ 11: '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] same as mid<br />
+-<pre>a%E2%82%AC%E2%80 [3]</pre>
++<pre>a%E2%82%AC%E2%80 [2]</pre>
+ 0: '' [0] '' [0] same as mid<br />
+-1: 'a' [1] '%E2%80' [1] same as mid<br />
+-2: 'a%E2%82%AC' [2] '%E2%82%AC%E2%80' [2] same as mid<br />
+-3: 'a%E2%82%AC%E2%80' [3] 'a%E2%82%AC%E2%80' [3] same as mid<br />
+-4: 'a%E2%82%AC%E2%80' [3] 'a%E2%82%AC%E2%80' [3] same as mid<br />
+-5: 'a%E2%82%AC%E2%80' [3] 'a%E2%82%AC%E2%80' [3] same as mid<br />
+-<pre>%D0%B9%F0%9F [2]</pre>
++1: 'a' [1] '%E2%82%AC' [1] same as mid<br />
++2: 'a%E2%82%AC' [2] 'a%E2%82%AC' [2] same as mid<br />
++3: 'a%E2%82%AC' [2] 'a%E2%82%AC' [2] same as mid<br />
++4: 'a%E2%82%AC' [2] 'a%E2%82%AC' [2] same as mid<br />
++<pre>%D0%B9%F0%9F [1]</pre>
+ 0: '' [0] '' [0] same as mid<br />
+-1: '%D0%B9' [1] '%F0%9F' [1] same as mid<br />
+-2: '%D0%B9%F0%9F' [2] '%D0%B9%F0%9F' [2] same as mid<br />
+-3: '%D0%B9%F0%9F' [2] '%D0%B9%F0%9F' [2] same as mid<br />
+-4: '%D0%B9%F0%9F' [2] '%D0%B9%F0%9F' [2] same as mid<br />
++1: '%D0%B9' [1] '%D0%B9' [1] same as mid<br />
++2: '%D0%B9' [1] '%D0%B9' [1] same as mid<br />
++3: '%D0%B9' [1] '%D0%B9' [1] same as mid<br />
+ <pre>abcdefghijkl%D0a [13]</pre>
+ 0: '' [0] '' [0] same as mid<br />
+ 1: 'a' [1] '%D0a' [1] same as mid<br />
+diff --git a/tests/results/339.processed b/tests/results/339.processed
+index 086eaf28e..54c164633 100644
+--- a/tests/results/339.processed
++++ b/tests/results/339.processed
+@@ -1,5 +1,5 @@
+ Content-Type: text/html
+-Content-Length: 2944
++Content-Length: 2976
+ 
+ file : {
+ 	"class":"file",
+@@ -72,12 +72,12 @@ file : {
+ 			{"value":"text\/plain; charset=WINDOWS-1251"}
+ 		],
+ 		"TEST":[
+-			{"value":"����"},
++			{"value":"����"},
+ 			{"value":"test"},
+ 			{"value":"TEST"}
+ 		],
+ 		"SET-COOKIE":[
+-			{"value":"test=����; Expires=Thu, 31-Dec-2037 23:59:59 GMT; Domain=.parser.ru; Path=\/"},
++			{"value":"test=����; Expires=Thu, 31-Dec-2037 23:59:59 GMT; Domain=.parser.ru; Path=\/"},
+ 			{"value":"TEST=test; Path=\/"}
+ 		]
+ 	},
+@@ -85,10 +85,10 @@ file : {
+ 	"TEST":"TEST",
+ 	"SET-COOKIE":"TEST=test; Path=\/",
+ 	"cookies":[
+-		{"name":"test","value":"����","expires":"Thu, 31-Dec-2037 23:59:59 GMT","max-age":"","domain":".parser.ru","path":"\/","httponly":"","secure":""},
++		{"name":"test","value":"����","expires":"Thu, 31-Dec-2037 23:59:59 GMT","max-age":"","domain":".parser.ru","path":"\/","httponly":"","secure":""},
+ 		{"name":"TEST","value":"test","expires":"","max-age":"","domain":"","path":"\/","httponly":"","secure":""}
+ 	],
+ 	"status":200,
+-	"text":"Incoming test header: русский\nRussian body test: ����\nPOST: имя=русский\n"
++	"text":"Incoming test header: русский\nRussian body test: ����\nPOST: имя=русский\n"
+ }
+ binary keeps the charset of the server: text/plain, WINDOWS-1251
+\ No newline at end of file
+diff --git a/tests/results/343.processed b/tests/results/343.processed
+index 99141cd8e..c17f40022 100644
+--- a/tests/results/343.processed
++++ b/tests/results/343.processed
+@@ -1,5 +1,5 @@
+ Content-Type: text/html
+-Content-Length: 1378
++Content-Length: 1394
+ 
+ f1 : {
+ "class":"file",
+@@ -23,7 +23,7 @@ f2 binary : {
+ "size":4,
+ "mode":"binary",
+ "content-type":"text\/plain; charset=WINDOWS-1251",
+-"text":"����"
++"text":"����"
+ }
+ f text from text, no transcode : {
+ "class":"file",
+@@ -39,7 +39,7 @@ binary from binary, no transcode : {
+ "size":4,
+ "mode":"binary",
+ "content-type":"text\/plain; charset=WINDOWS-1251",
+-"text":"����"
++"text":"����"
+ }
+ f text from text with transcode : {
+ "class":"file",
+-- 
+2.98.0
+

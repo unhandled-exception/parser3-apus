@@ -1,45 +1,59 @@
-From 46e80839e5fe44e61f3a7fd8125e5b1bff3191d5 Mon Sep 17 00:00:00 2001
+From f5101108c01d58511a95c75901040291c04088a3 Mon Sep 17 00:00:00 2001
 From: Oleg Volchkov <oleg@volchkov.net>
-Date: Fri, 1 Jan 2027 20:58:26 +0300
-Subject: [PATCH] string: keep NUL bytes in unescape, paths and untaint
+Date: Sat, 2 Jan 2027 10:52:58 +0300
+Subject: [PATCH] string: treat NUL bytes as data in unescape, charset and
+ untaint
 
-unescape_chars() returns a char* without a length, so callers treat the
-result as a C string and lose NUL bytes and the tail after them.
-String bodies in a flat CORD cannot hold NUL bytes; keep NUL bytes in
-function-backed CORDs via CORD_from_fn(): add pa_body_from_chars() and
-use it for String consumers, do not cache a flat copy containing NUL in
-Body::cstr(), and build a function node in CORD_ec_flush_buf() for any
-flushed chunk with NUL. Pass the unescaped length from all callers:
-^string:unescape, ^string:js-unescape, request cookies, Set-Cookie and
-form input. ParseFormInput passes the lengths of the name and value,
-AppendFormEntry no longer truncates the value at the first NUL, and
-uri_to_path() keeps C-string path semantics for canonical_path().
+unescape_chars() returned a char* without a length, so callers treated the
+result as a C string and lost NUL bytes and the tail after them in
+^string:unescape, ^string:js-unescape, form values, HTTP_COOKIE and
+Set-Cookie; a leading NUL produced an empty string. A flat CORD cannot
+hold NUL (CORD_IS_STRING only checks that the first byte is nonzero), so
+Body::cstr() cached an invalid flat copy and CORD_ec_flush_buf() built a
+flat CORD for buffers containing NUL. Charset::transcode(), escape() and
+escape_JSON() also stopped at the first NUL, and need_json_escape()
+treated NUL as a JSON control character, overestimating the output length.
 
-untaint keeps NUL and its tail in all languages: UTF-8 JSON escapes
-\u0000, XML !, file-spec _00, JS \x00, URI and cookie without charsets
-%00, HTML/HTTP-header/mail-header/SQL/parser-code replace NUL with ?,
-regex replaces NUL with \?, as-is/clean/optimized-as-is keep raw NUL,
-optimized-html/xml use the HTML/XML rules. Iterate the URI loop by length,
-replace NUL before
-SQL quote(), make pa_mail_header_strdup()/pa_mail_header_encode()
-length-aware with NUL replaced by ?, and iterate encode_tainted_path()
-by length so NUL and control bytes are encoded as _XX with the tail
-preserved.
+- src/main/pa_common.C, src/include/pa_common.h, src/include/pa_string.h,
+  src/lib/cord/cordxtra.c: unescape_chars() takes a size_t* out_length and
+  records the actual length (still NUL-terminated); add
+  pa_body_from_chars() to build a String::Body through CORD_from_fn() for
+  buffers with NUL; encode tainted paths by length; Body::cstr() no longer
+  caches flat copies containing NUL, and CORD_ec_flush_buf() builds a
+  function node for any buffer with NUL.
+- src/classes/string.C, src/types/pa_vform.C, src/types/pa_vform.h,
+  src/main/pa_http.C, src/types/pa_vcookie.C: use the returned length and
+  pa_body_from_chars() so unescape, form values, cookies and Set-Cookie
+  keep NUL and the tail; canonical_path()/uri_to_path() keep C-string
+  semantics.
+- src/main/pa_charset.C, src/main/untaint.C: make
+  readChar()/readUTF8Char() length-aware, check the output limit before
+  writing the replacement in transcodeToUTF8(), include NUL in escape
+  sizing, and scan untaint URI/SQL/mail loops by length while preserving
+  each language's existing NUL representation (UTF-8 JSON \u0000, XML !,
+  file-spec _00, JS \x00, URI/cookie without charsets %00,
+  HTML/HTTP/mail/SQL/parser-code ?, regex escaped \?).
+
+Inputs without NUL, valid UTF-8, HTML/XML rules and existing charset
+results on valid inputs are unchanged; the patch adds no tests or
+documentation to the Parser3 tree.
+
 ---
  src/classes/string.C    | 14 ++++++----
  src/include/pa_common.h |  8 +++++-
  src/include/pa_string.h |  4 ++-
  src/lib/cord/cordxtra.c | 12 +++++++-
+ src/main/pa_charset.C   | 13 +++++----
  src/main/pa_common.C    | 31 +++++++++++++++------
  src/main/pa_http.C      | 10 ++++---
  src/main/untaint.C      | 61 +++++++++++++++++++++++++++++------------
  src/types/pa_vcookie.C  |  8 ++++--
  src/types/pa_vform.C    | 31 +++++++++++++--------
  src/types/pa_vform.h    |  2 +-
- 10 files changed, 129 insertions(+), 52 deletions(-)
+ 11 files changed, 137 insertions(+), 57 deletions(-)
 
 diff --git a/src/classes/string.C b/src/classes/string.C
-index 2edff7a..d8f3b60 100644
+index 2edff7a8d..d8f3b6070 100644
 --- a/src/classes/string.C
 +++ b/src/classes/string.C
 @@ -788,8 +788,9 @@ static void _js_escape(Request& r, MethodParams&){
@@ -71,7 +85,7 @@ index 2edff7a..d8f3b60 100644
  }
  
 diff --git a/src/include/pa_common.h b/src/include/pa_common.h
-index aaacf32..2255a8f 100644
+index aaacf3276..2255a8fda 100644
 --- a/src/include/pa_common.h
 +++ b/src/include/pa_common.h
 @@ -92,7 +92,13 @@ char *rsplit(char *string, const char *delims);
@@ -90,7 +104,7 @@ index aaacf32..2255a8f 100644
  char *search_stop(char*& current, char cstop_at);
  
 diff --git a/src/include/pa_string.h b/src/include/pa_string.h
-index c1b70ae..d3bed86 100644
+index c1b70ae82..d3bed86bc 100644
 --- a/src/include/pa_string.h
 +++ b/src/include/pa_string.h
 @@ -416,7 +416,9 @@ public:
@@ -105,7 +119,7 @@ index c1b70ae..d3bed86 100644
  			}
  #endif
 diff --git a/src/lib/cord/cordxtra.c b/src/lib/cord/cordxtra.c
-index 96ad54b..edf2acf 100644
+index 96ad54beb..edf2acf62 100644
 --- a/src/lib/cord/cordxtra.c
 +++ b/src/lib/cord/cordxtra.c
 @@ -406,6 +406,11 @@ size_t CORD_str(CORD x, size_t start, CORD s, size_t xlen)
@@ -134,8 +148,74 @@ index 96ad54b..edf2acf 100644
      x[0].ec_bufptr = x[0].ec_buf;
  }
  
+diff --git a/src/main/pa_charset.C b/src/main/pa_charset.C
+index b0e66a3a4..a7a92b99d 100644
+--- a/src/main/pa_charset.C
++++ b/src/main/pa_charset.C
+@@ -328,6 +328,8 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
+ 	while(srcPtr<srcEnd) {
+ 		uint curVal = tables.fromTable[*srcPtr];
+ 		if(!curVal) {
++			if(outPtr>=outEnd)
++				break;
+ 			// use the replacement character
+ 			*outPtr++= '?';
+ 			srcPtr++;
+@@ -349,6 +351,8 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
+ 		else if(curVal<= 0x7FFFFFFF)
+ 			encodedBytes = 6;
+ 		else {
++			if(outPtr>=outEnd)
++				break;
+ 			// use the replacement character
+ 			*outPtr++= '?';
+ 			srcPtr++;
+@@ -389,7 +393,6 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
+ 	// Return the characters read
+ 	toFillLen = outPtr - toFill;
+ 	
+-	//return srcPtr==srcEnd?(int)toFillLen:-1;
+ /*
+ xmlCharEncodingInputFunc
+ Returns :
+@@ -397,7 +400,7 @@ the number of byte written, or -1 by lack of space, or -2 if the transcoding fai
+ number of octets consumed as the return value is positive, else unpredictiable. The value of outlen after return is the number
+ of ocetes consumed.
+ */
+-	return 0;
++	return srcPtr==srcEnd ? 0 : -1;
+ }
+ /// @todo digital entites only when xml/html output [at output in html/xml mode, in html part of a letter]
+ static int transcodeFromUTF8(const XMLByte* srcData, int& srcLen, XMLByte* toFill, int& toFillLen, const Charset::Tables& tables) {
+@@ -488,7 +491,7 @@ static bool need_escape(XMLByte c){
+ 
+ // read one UTF8 char and return length of this char (in bytes)
+ static unsigned int readUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd, XMLByte& firstByte, XMLCh& UTF8Char){
+-	if(!srcPtr || !*srcPtr || srcPtr>=srcEnd)
++	if(!srcPtr || srcPtr>=srcEnd)
+ 		return 0;
+ 
+ 	firstByte=*srcPtr;
+@@ -534,7 +537,7 @@ static unsigned int skipUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd){
+ 
+ // read non-UTF8 char, and return number of bytes needed for storing this char in UTF8
+ static unsigned int readChar(const XMLByte*& srcPtr, const XMLByte* srcEnd, XMLByte& firstByte, XMLCh& UTF8Char, const Charset::Tables& tables){
+-	if(!srcPtr || !*srcPtr || srcPtr>=srcEnd)
++	if(!srcPtr || srcPtr>=srcEnd)
+ 		return 0;
+ 
+ 	firstByte=*srcPtr++;
+@@ -671,7 +674,7 @@ String& Charset::escape(const String& src, const Charset& source_charset) {
+ }
+ 
+ inline bool need_json_escape(unsigned char c){
+-	return strchr("\n\"\\/\t\r\b\f", c)!=0;
++	return c && strchr("\n\"\\/\t\r\b\f", c)!=0;
+ }
+ 
+ size_t Charset::calc_JSON_escaped_length_UTF8(XMLByte* src, size_t src_length){
 diff --git a/src/main/pa_common.C b/src/main/pa_common.C
-index cafd8c2..f92fd0b 100644
+index cafd8c228..f92fd0b6c 100644
 --- a/src/main/pa_common.C
 +++ b/src/main/pa_common.C
 @@ -223,8 +223,18 @@ enum EscapeState {
@@ -213,7 +293,7 @@ index cafd8c2..f92fd0b 100644
  
  	Mail_header_writer header(charset, column, (options & MAIL_HEADER_FOLD)!=0);
 diff --git a/src/main/pa_http.C b/src/main/pa_http.C
-index 382ffd4..6ecff09 100644
+index 382ffd42c..6ecff0978 100644
 --- a/src/main/pa_http.C
 +++ b/src/main/pa_http.C
 @@ -635,10 +635,12 @@ static ArrayString* parse_cookie(Request& r, const String& cookie) {
@@ -234,7 +314,7 @@ index 382ffd4..6ecff09 100644
  				if(first_pair) {
  					// name + value
 diff --git a/src/main/untaint.C b/src/main/untaint.C
-index 759ba09..7a324da 100644
+index 759ba094d..1ce45d294 100644
 --- a/src/main/untaint.C
 +++ b/src/main/untaint.C
 @@ -347,9 +347,15 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
@@ -354,7 +434,7 @@ index 759ba09..7a324da 100644
  	default: // corrupted ^cache file or memcached value
  		info->exception="unknown untaint language";
 diff --git a/src/types/pa_vcookie.C b/src/types/pa_vcookie.C
-index 59e18e2..5ee8e43 100644
+index 59e18e286..5ee8e436f 100644
 --- a/src/types/pa_vcookie.C
 +++ b/src/types/pa_vcookie.C
 @@ -255,10 +255,14 @@ void VCookie::refill(){
@@ -375,7 +455,7 @@ index 59e18e2..5ee8e43 100644
  
  				//if(sattribute == "test_js") throw Exception(0, 0, "'%s' '%s'", meaning, smeaning.cstr());
 diff --git a/src/types/pa_vform.C b/src/types/pa_vform.C
-index 82423d5..4e869bf 100644
+index 82423d52d..4e869bf34 100644
 --- a/src/types/pa_vform.C
 +++ b/src/types/pa_vform.C
 @@ -149,7 +149,7 @@ void VForm::ParseFormInput(const char* data, size_t length, Charset* client_char
@@ -440,7 +520,7 @@ index 82423d5..4e869bf 100644
  
  	// tables
 diff --git a/src/types/pa_vform.h b/src/types/pa_vform.h
-index 94d0a64..b43c67e 100644
+index 94d0a6421..b43c67e06 100644
 --- a/src/types/pa_vform.h
 +++ b/src/types/pa_vform.h
 @@ -72,7 +72,7 @@ private:

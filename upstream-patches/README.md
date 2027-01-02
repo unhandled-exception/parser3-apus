@@ -12,22 +12,18 @@
 | [0005-buildall-hardening-lto.patch](./0005-buildall-hardening-lto.patch) | Сборка Parser3 с hardening-флагами и LTO в buildall | [0005-buildall-hardening-lto.md](./0005-buildall-hardening-lto.md) | [0005-buildall-hardening-lto.textile](./0005-buildall-hardening-lto.textile) |
 | [0006-base64-signed-overflow.patch](./0006-base64-signed-overflow.patch) | Исправление переполнения signed int и выбора алфавита при декодировании base64 | [0006-base64-signed-overflow.md](./0006-base64-signed-overflow.md) | [0006-base64-signed-overflow.textile](./0006-base64-signed-overflow.textile) |
 | [0007-name2lang-race.patch](./0007-name2lang-race.patch) | Гонка ленивой инициализации таблицы имён taint-языков при параллельных запросах | [0007-name2lang-race.md](./0007-name2lang-race.md) | [0007-name2lang-race.textile](./0007-name2lang-race.textile) |
-| [0008-untaint-empty-cord.patch](./0008-untaint-empty-cord.patch) | Пустой результат экранирования в untaint превращался в невалидный CORD | [0008-untaint-empty-cord.md](./0008-untaint-empty-cord.md) | [0008-untaint-empty-cord.textile](./0008-untaint-empty-cord.textile) |
-| [0009-change-case-utf8-bounds.patch](./0009-change-case-utf8-bounds.patch) | Выход за границы буфера в change_case_UTF8 на обрезанном UTF-8 | [0009-change-case-utf8-bounds.md](./0009-change-case-utf8-bounds.md) | [0009-change-case-utf8-bounds.textile](./0009-change-case-utf8-bounds.textile) |
-| [0010-cord-chars-cache-bounds.patch](./0010-cord-chars-cache-bounds.patch) | Выход за границы кэша CORD_chars при длине 15 | [0010-cord-chars-cache-bounds.md](./0010-cord-chars-cache-bounds.md) | [0010-cord-chars-cache-bounds.textile](./0010-cord-chars-cache-bounds.textile) |
-| [0011-unescape-nul.patch](./0011-unescape-nul.patch) | Сохранение NUL в unescape_chars, путях и untaint | [0011-unescape-nul.md](./0011-unescape-nul.md) | [0011-unescape-nul.textile](./0011-unescape-nul.textile) |
-| [0012-transcode-nul.patch](./0012-transcode-nul.patch) | NUL в Charset::transcode и escape: длина, предрасчёт и границы буфера | [0012-transcode-nul.md](./0012-transcode-nul.md) | [0012-transcode-nul.textile](./0012-transcode-nul.textile) |
-| [0013-skip-utf8-bounds.patch](./0013-skip-utf8-bounds.patch) | Границы skipUTF8Char и lengthUTF8 на обрезанном UTF-8 | [0013-skip-utf8-bounds.md](./0013-skip-utf8-bounds.md) | [0013-skip-utf8-bounds.textile](./0013-skip-utf8-bounds.textile) |
-| [0014-escape-malformed-utf8.patch](./0014-escape-malformed-utf8.patch) | Расчёт размера escape и escape_JSON для malformed UTF-8 | [0014-escape-malformed-utf8.md](./0014-escape-malformed-utf8.md) | [0014-escape-malformed-utf8.textile](./0014-escape-malformed-utf8.textile) |
-| [0015-cord-concatenation-protect.patch](./0015-cord-concatenation-protect.patch) | Плоские CORD-строки в CORD_concatenation_protect | [0015-cord-concatenation-protect.md](./0015-cord-concatenation-protect.md) | [0015-cord-concatenation-protect.textile](./0015-cord-concatenation-protect.textile) |
-| [0016-cord-fill-limit.patch](./0016-cord-fill-limit.patch) | Нулевой лимит в CORD_fill_proc и CORD_batched_fill_proc | [0016-cord-fill-limit.md](./0016-cord-fill-limit.md) | [0016-cord-fill-limit.textile](./0016-cord-fill-limit.textile) |
-| [0017-untaint-utf8.patch](./0017-untaint-utf8.patch) | Замена невалидного UTF-8 на U+FFFD в untaint JS/JSON | [0017-untaint-utf8.md](./0017-untaint-utf8.md) | [0017-untaint-utf8.textile](./0017-untaint-utf8.textile) |
+| [0008-cord-memory-safety.patch](./0008-cord-memory-safety.patch) | Безопасность границ CORD и плоских строк | [0008-cord-memory-safety.md](./0008-cord-memory-safety.md) | [0008-cord-memory-safety.textile](./0008-cord-memory-safety.textile) |
+| [0009-nul-bytes-are-data.patch](./0009-nul-bytes-are-data.patch) | NUL как данные в unescape, путях, charset и untaint | [0009-nul-bytes-are-data.md](./0009-nul-bytes-are-data.md) | [0009-nul-bytes-are-data.textile](./0009-nul-bytes-are-data.textile) |
+| [0010-utf8-malformed-robustness.patch](./0010-utf8-malformed-robustness.patch) | Безопасная обработка невалидного и обрезанного UTF-8 | [0010-utf8-malformed-robustness.md](./0010-utf8-malformed-robustness.md) | [0010-utf8-malformed-robustness.textile](./0010-utf8-malformed-robustness.textile) |
 
 ## История
 
 Здесь собраны созданные standalone-патчи и их судьба в upstream. Файлы
 принятых или устаревших патчей удаляются из папки, а даты и ссылки на коммиты
 остаются в истории.
+
+Номера 0008–0010 разово переиспользованы при свёртке патчей 0008–0017 в #866
+до переноса ветки эпика в `apus-dev`; старые 0008–0017 в историю не заносились.
 
 | Патч | О чём | Создан | Судьба в upstream | Удалён |
 | --- | --- | --- | --- | --- |
