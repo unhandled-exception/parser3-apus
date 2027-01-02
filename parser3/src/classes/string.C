@@ -819,11 +819,25 @@ static void _unescape(Request& r, MethodParams& params){
 		throw Exception(PARSER_RUNTIME, &mode, "is an invalid mode, must be either '" UNESCAPE_MODE_JS "' or '" UNESCAPE_MODE_URI "'");
 	}
 
-	size_t unescaped_length=0;
-	const char* unescaped=unescape_chars(src.cstr(), src.length(), from_charset, unescape_options, &unescaped_length);
+	const char* src_cstr=src.cstr();
+	size_t src_length=src.length();
+	bool js=(unescape_options & UNESCAPE_JS)!=0;
+	bool plus=(unescape_options & UNESCAPE_PLUS)!=0;
+	bool has_escapes=src_length
+		&& (memchr(src_cstr, '%', src_length)
+			|| (js && memchr(src_cstr, '\\', src_length))
+			|| (plus && memchr(src_cstr, '+', src_length)));
+	size_t unescaped_length=src_length;
+	const char* unescaped=src_cstr;
+	// без escape-последовательностей unescape_chars не нужен
+	if(has_escapes)
+		unescaped=unescape_chars(src_cstr, src_length, from_charset, unescape_options, &unescaped_length);
 	if(unescaped_length){
 		String::C result=Charset::transcode(String::C(unescaped, unescaped_length), *from_charset, r.charsets.source());
-		r.write(*new String(pa_body_from_chars(result.str, result.length), String::L_TAINTED));
+		String::Body body=result.str[0] && !memchr(result.str, 0, result.length)
+			? String::Body(result.str)
+			: pa_body_from_chars(result.str, result.length);
+		r.write(*new String(body, String::L_TAINTED));
 	}
 }
 
