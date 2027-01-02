@@ -1925,6 +1925,32 @@ describe('cooperative workspace indexing', () => {
     expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds + 1);
   });
 
+  it('closes an external document without full workspace reinitialization or metadata rebuild for a body edit', async () => {
+    const { dir, snapshot } = createLargeWorkspace();
+    const workspace = await WorkspaceManager.create([dir], snapshot);
+    const project = workspace.getProjects()[0];
+    const externalDir = path.join(path.dirname(dir), 'vendor');
+    fs.mkdirSync(externalDir, { recursive: true });
+    const externalPath = path.join(externalDir, 'external.p');
+    const diskText = '@CLASS\nExternal\n@run[]\n  $result[disk]\n';
+    fs.writeFileSync(externalPath, diskText);
+    const edited = diskText.replace('$result[disk]', '$result[unsaved]');
+    const before = project.getStats();
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(externalPath).href,
+      edited,
+      parse(edited, { file: externalPath }),
+      undefined,
+      false,
+    );
+    expect(project.getStats().fullInitializations).toBe(before.fullInitializations);
+    const opened = project.getStats();
+    await workspace.closeDocumentAsync(pathToFileURL(externalPath).href);
+    expect(project.getStats().fullInitializations).toBe(before.fullInitializations);
+    expect(project.getStats().metadataRebuilds).toBe(opened.metadataRebuilds);
+    expect(project.getFile(externalPath)?.text).toBe(diskText);
+  });
+
   it('syncs a changed file from disk without full reload and rebuilds metadata on refresh', async () => {
     const { dir, snapshot } = createLargeWorkspace();
     const workspace = await WorkspaceManager.create([dir], snapshot);
