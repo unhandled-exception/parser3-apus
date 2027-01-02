@@ -27,6 +27,15 @@
 
 ### Исправлено
 
+- untaint `L_JS`/`L_JSON` проверяет UTF-8 по source charset независимо от client:
+  при UTF-8 source и не-UTF-8 client невалидные последовательности заменяются
+  на U+FFFD (`\uFFFD` в JS и JSON-ветке с `\uXXXX`), хвост сохраняется;
+  JSON при не-UTF-8 client валидирует фрагмент до `Charset::escape_JSON`.
+  HTML/XML, не-UTF-8 source и NUL-представления #813/#830 не меняются;
+  закрыто 58 оставшихся находок security-oracle. Обновлены
+  `test_untaint_client_charsets`, golden `apus-019`/`apus-022`, `docs/parser3-diff.md`
+  и standalone-патч `0017-untaint-utf8` (#861).
+
 - `untaint` `L_REGEX` заменяет NUL на экранированный `\?` (`A\0B` →
   `A\?B`), сохраняя контракт #830 «NUL → ?»; 12 находок
   `unsafe regex escaping` security-oracle #767 закрыто, оставшиеся 58
