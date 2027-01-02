@@ -24,7 +24,7 @@ import {
   parseDiagnosticRuleSettings,
   parseMethodDocMarkerClassPrefixes,
 } from './diagnostics';
-import { getDocumentLinks, getLocalDocumentLinks } from './document-links';
+import { resolveDocumentLinks, resolveLocalDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
 import { getHoverForFile } from './hover';
@@ -531,7 +531,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   const refreshWorkspaceScanDiagnostics = (): void => {
     if (!workspace) return;
     for (const [canonical, entry] of [...workspaceScan]) {
-      if (documents.has(pathToFileURL(canonical).href)) continue;
+      if (
+        documents.has(pathToFileURL(canonical).href) ||
+        mapper.openUrisFor(canonical).length > 0
+      ) {
+        continue;
+      }
       const project = workspace.findProjectForPath(canonical);
       const file = workspace.findFileByUri(pathToFileURL(canonical).href);
       if (!file || !project || project.isIgnoredPath(canonical)) {
@@ -1038,6 +1043,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       if (snapshot.aliases.includes(closedUri)) continue;
       sendDiagnostics(closedUri, [], { forget: true });
     }
+    publishedGenByCanonical.set(snapshot.sourceUri, snapshot.docGen);
+    overlayGenByCanonical.set(snapshot.sourceUri, snapshot.docGen);
   };
   const runPendingTask = (key: string): void => {
     const state = pendingStates.get(key);
@@ -1096,6 +1103,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           }
           workspaceSettled = true;
           refreshSemanticTokens();
+          refreshWorkspaceScanDiagnostics();
           republishAllDiagnostics();
           pruneWorkspaceScanDiagnostics();
         })
@@ -1421,6 +1429,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           if (workspaceMutationVersion === version) metadataDirty = false;
           workspaceSettled = true;
           refreshSemanticTokens();
+          refreshWorkspaceScanDiagnostics();
           republishAllDiagnostics();
           pruneWorkspaceScanDiagnostics();
         })
@@ -1537,17 +1546,18 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const canonical = canonicalPathForUri(uri);
     mapper.noteOpen(uri, canonical);
     if (canonical && lintWorkspaceActive) openedDuringScan.add(canonical);
+    documents.open(uri, doc.text, doc.version);
     if (canonical) {
-      const scanned = workspaceScan.get(canonical);
-      if (scanned) {
+      void enqueueStateTask(() => {
+        const scanned = workspaceScan.get(canonical);
+        if (!scanned) return;
         workspaceScan.delete(canonical);
         suspended.set(canonical, scanned);
         if (!mapper.openUrisFor(canonical).includes(scanned.uri)) {
           sendDiagnostics(scanned.uri, [], { forget: true });
         }
-      }
+      });
     }
-    documents.open(uri, doc.text, doc.version);
     emitPendingPublish(uri, 'open');
   });
 
@@ -1850,27 +1860,25 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const text = state.document.getText();
     const fresh = freshFileFor(uri, text, state.parsed);
     const context = requestContext(uri);
+    let resolved: ReturnType<typeof resolveDocumentLinks>;
     if (fresh.project) {
-      return getDocumentLinks(fresh.file, fresh.project).map((link) => {
-        if (!link.target) return link;
-        const canonical = canonicalPathFromFileUri(link.target);
+      resolved = resolveDocumentLinks(fresh.file, fresh.project);
+    } else if (workspace?.locate(uri).project) {
+      resolved = [];
+    } else {
+      resolved = resolveLocalDocumentLinks(localFileFor(uri, text, state.parsed));
+    }
+    return resolved.map(({ link, canonicalPath: targetCanonical }) => {
+      if (!link.target) return link;
+      if (targetCanonical !== undefined) {
         return {
           ...link,
-          target: canonical
-            ? mapper.toClientUri({ canonicalPath: canonical }, context)
-            : link.target,
+          target: mapper.toClientUri({ canonicalPath: targetCanonical }, context),
         };
-      });
-    }
-    if (workspace?.locate(uri).project) return [];
-    return getLocalDocumentLinks(localFileFor(uri, text, state.parsed)).map((link) => {
-      if (!link.target) return link;
-      const decoded = canonicalPathFromFileUri(link.target);
-      if (!decoded) return link;
-      const canonical = canonicalPath(decoded);
+      }
       return {
         ...link,
-        target: mapper.toClientUri({ canonicalPath: canonical }, context),
+        target: mapOutgoingUri(link.target, context),
       };
     });
   });
@@ -2126,10 +2134,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         }
         const fsPath = uriToWorkspacePath(uri);
         if (!fsPath) {
+          resetPendingForKey(uri);
+          publishedGenByCanonical.set(uri, docGenCounter);
+          overlayGenByCanonical.set(uri, docGenCounter);
           const state = documents.ensureParsed(uri, {
-          notify: false,
-          ...(canonicalPathForUri(uri) ? { canonicalPath: canonicalPathForUri(uri)! } : {}),
-        });
+            notify: false,
+            ...(canonicalPathForUri(uri) ? { canonicalPath: canonicalPathForUri(uri)! } : {}),
+          });
           clearLintDiagnosticsState(new Set([uri]));
           if (!state) return null;
           const text = state.document.getText();
@@ -2336,6 +2347,15 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             { uri: string; diagnostics: Diagnostic[] }
           >();
           let lastProgress: WorkspaceLintProgress | undefined;
+          const mapLintFileResult = (
+            fileResult: WorkspaceLintFileResult,
+            meta: WorkspaceLintFileMeta,
+          ): WorkspaceLintFileResult => ({
+            ...fileResult,
+            uri:
+              frozenPrimaryByCanonical.get(meta.canonicalPath) ??
+              mapper.primaryUriFor(meta.canonicalPath),
+          });
           const result = await lintWorkspace(
             workspace,
             diagnosticRules,
@@ -2343,12 +2363,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             {
               mapFolderRoot: (root) =>
                 frozenRootByCanonical.get(root) ?? root,
-              mapFileResult: (fileResult, meta) => ({
-                ...fileResult,
-                uri:
-                  frozenPrimaryByCanonical.get(meta.canonicalPath) ??
-                  mapper.primaryUriFor(meta.canonicalPath),
-              }),
+              mapFileResult: mapLintFileResult,
               deferFile: (meta) => {
                 const uri = pathToFileURL(meta.canonicalPath).href;
                 return (
@@ -2473,11 +2488,14 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
               sourceUri: primaryOpen ?? canonical,
               textsByUri: nextTexts,
             });
-            return {
-              uri: mapper.primaryUriFor(canonical),
-              relativePath: meta.relativePath,
-              diagnostics: primaryDiagnostics,
-            };
+            return mapLintFileResult(
+              {
+                uri: mapper.primaryUriFor(canonical),
+                relativePath: meta.relativePath,
+                diagnostics: primaryDiagnostics,
+              },
+              meta,
+            );
           };
           const finalizeClosed = (
             canonical: string,
@@ -2500,7 +2518,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
                 sourceUri: current.uri,
                 textsByUri: {},
               });
-              return { ...current, uri: primary };
+              if (current.uri === primary) return current;
+              return mapLintFileResult({ ...current, uri: primary }, meta);
             }
             const primary = mapper.primaryUriFor(canonical);
             const previousUris = new Set<string>();
@@ -2545,7 +2564,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
               sourceUri: primary,
               textsByUri: {},
             });
-            return { uri: primary, relativePath: meta.relativePath, diagnostics };
+            return mapLintFileResult(
+              { uri: primary, relativePath: meta.relativePath, diagnostics },
+              meta,
+            );
           };
           for (let folderIndex = 0; folderIndex < result.folders.length; folderIndex++) {
             const folder = result.folders[folderIndex]!;

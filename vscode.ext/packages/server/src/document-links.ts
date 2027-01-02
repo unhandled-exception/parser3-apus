@@ -5,6 +5,7 @@ import { DocumentLink } from 'vscode-languageserver/node';
 import {
   IndexedFile,
   ProjectIndex,
+  canonicalPath,
   isRouterAssignCall,
   rangeToLsp,
 } from './project';
@@ -13,26 +14,41 @@ import {
   resolveRouteMethodDeclarations,
 } from './route-targets';
 
+export interface ResolvedDocumentLink {
+  link: DocumentLink;
+  canonicalPath?: string;
+}
+
+interface ResolvedTarget {
+  target: string;
+  canonicalPath?: string;
+}
+
 function resolveLinkTarget(
   file: IndexedFile,
   project: ProjectIndex,
   rawPath: string,
   range: { start: number; end: number },
-): string | undefined {
+): ResolvedTarget | undefined {
   const edge = project.findEdgeBySource(file.uri, range);
   if (edge) {
-    return project.getFile(edge.targetPath)?.uri ?? edge.targetUri;
+    const targetFile = project.getFile(edge.targetPath);
+    if (targetFile) return { target: targetFile.uri, canonicalPath: targetFile.path };
+    return { target: edge.targetUri, canonicalPath: edge.targetPath };
   }
   const candidates = project.resolvePathCandidates(file.path, rawPath);
   if (candidates.length !== 1) return undefined;
-  return project.getFile(candidates[0])?.uri;
+  const targetFile = project.getFile(candidates[0]!);
+  if (!targetFile) return undefined;
+  return { target: targetFile.uri, canonicalPath: targetFile.path };
 }
 
 function resolveLocalLinkTarget(
   file: IndexedFile,
   rawPath: string,
-  documentRoot?: string,
-): string | undefined {
+  documentRoot: string | undefined,
+  withCanonicalPath: boolean,
+): ResolvedTarget | undefined {
   if (!path.isAbsolute(file.path)) return undefined;
   const normalized = rawPath.trim().replace(/\\/g, '/');
   if (!normalized || /[$^]/.test(normalized)) return undefined;
@@ -49,7 +65,12 @@ function resolveLocalLinkTarget(
   try {
     const candidate = path.resolve(base, relative);
     if (!fs.statSync(candidate).isFile()) return undefined;
-    return pathToFileURL(candidate).href;
+    // canonicalPath вызывается ровно один раз на цель, чтобы сервер не
+    // повторял realpath при построении presentation URI.
+    return {
+      target: pathToFileURL(candidate).href,
+      ...(withCanonicalPath ? { canonicalPath: canonicalPath(candidate) } : {}),
+    };
   } catch {
     return undefined;
   }
@@ -57,20 +78,28 @@ function resolveLocalLinkTarget(
 
 function collectPathLinks(
   file: IndexedFile,
-  resolve: (rawPath: string, range: { start: number; end: number }) => string | undefined,
+  resolve: (
+    rawPath: string,
+    range: { start: number; end: number },
+  ) => ResolvedTarget | undefined,
   isDynamicOffset?: (offset: number) => boolean,
   includeTemplateDirectives = false,
-): DocumentLink[] {
-  const links: DocumentLink[] = [];
+): ResolvedDocumentLink[] {
+  const links: ResolvedDocumentLink[] = [];
   const add = (
     rawPath: string | undefined,
     range: { start: number; end: number },
     dynamicOffset: number,
   ): void => {
     if (!rawPath || isDynamicOffset?.(dynamicOffset)) return;
-    const target = resolve(rawPath, range);
-    if (!target) return;
-    links.push({ range: rangeToLsp(file, range), target });
+    const resolved = resolve(rawPath, range);
+    if (!resolved) return;
+    links.push({
+      link: { range: rangeToLsp(file, range), target: resolved.target },
+      ...(resolved.canonicalPath !== undefined
+        ? { canonicalPath: resolved.canonicalPath }
+        : {}),
+    });
   };
   for (const directive of file.parse.symbols.useDirectives) {
     add(directive.path, directive.pathRange, directive.pathRange.start);
@@ -88,19 +117,34 @@ function collectPathLinks(
   return links;
 }
 
+export function resolveLocalDocumentLinks(
+  file: IndexedFile,
+  documentRoot?: string,
+): ResolvedDocumentLink[] {
+  return collectPathLinks(
+    file,
+    (rawPath) => resolveLocalLinkTarget(file, rawPath, documentRoot, true),
+    undefined,
+    true,
+  );
+}
+
 export function getLocalDocumentLinks(
   file: IndexedFile,
   documentRoot?: string,
 ): DocumentLink[] {
   return collectPathLinks(
     file,
-    (rawPath) => resolveLocalLinkTarget(file, rawPath, documentRoot),
+    (rawPath) => resolveLocalLinkTarget(file, rawPath, documentRoot, false),
     undefined,
     true,
-  );
+  ).map((resolved) => resolved.link);
 }
 
-export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): DocumentLink[] {
+export function resolveDocumentLinks(
+  file: IndexedFile,
+  project: ProjectIndex,
+): ResolvedDocumentLink[] {
   const links = collectPathLinks(
     file,
     (rawPath, range) => resolveLinkTarget(file, project, rawPath, range),
@@ -112,13 +156,19 @@ export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): Docu
     if (!classDef || !classDef.targetPath) continue;
     const targetFile = project.getFile(classDef.targetPath);
     if (!targetFile) continue;
-    links.push({ range: rangeToLsp(file, classDef.range), target: targetFile.uri });
+    links.push({
+      link: { range: rangeToLsp(file, classDef.range), target: targetFile.uri },
+      canonicalPath: targetFile.path,
+    });
   }
   for (const literal of project.getClassDefLiterals()) {
     if (literal.file.path !== file.path) continue;
     links.push({
-      range: rangeToLsp(file, literal.classDef.range),
-      target: literal.targetFile.uri,
+      link: {
+        range: rangeToLsp(file, literal.classDef.range),
+        target: literal.targetFile.uri,
+      },
+      canonicalPath: literal.targetFile.path,
     });
   }
   for (const ref of project.getTemplatePathRefs(file)) {
@@ -126,7 +176,10 @@ export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): Docu
     if (!ref.targetPath) continue;
     const targetFile = project.getFile(ref.targetPath);
     if (!targetFile) continue;
-    links.push({ range: rangeToLsp(file, ref.pathRange), target: targetFile.uri });
+    links.push({
+      link: { range: rangeToLsp(file, ref.pathRange), target: targetFile.uri },
+      canonicalPath: targetFile.path,
+    });
   }
   for (const call of file.parse.symbols.calls) {
     if (!isRouterAssignCall(call)) continue;
@@ -137,10 +190,18 @@ export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): Docu
     if (declarations.length === 0) continue;
     const targetUris = new Set(declarations.map((declaration) => declaration.file.uri));
     if (targetUris.size !== 1) continue;
+    const declaration = declarations[0]!;
     links.push({
-      range: rangeToLsp(file, hit.range),
-      target: [...targetUris][0]!,
+      link: {
+        range: rangeToLsp(file, hit.range),
+        target: declaration.file.uri,
+      },
+      canonicalPath: declaration.file.path,
     });
   }
   return links;
+}
+
+export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): DocumentLink[] {
+  return resolveDocumentLinks(file, project).map((resolved) => resolved.link);
 }

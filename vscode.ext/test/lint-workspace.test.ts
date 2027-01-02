@@ -242,8 +242,9 @@ describe('streaming workspace lint', () => {
       'c.p': cleanText('C'),
     });
     const checked: string[] = [];
-    const progress: WorkspaceLintProgress[] = [];
+    const progressed: WorkspaceLintProgress[] = [];
     const deferredSeen: string[] = [];
+    const mappedSeen: string[] = [];
     const result = await lintWorkspace(
       workspace,
       onlyRule('missing-locals'),
@@ -254,21 +255,25 @@ describe('streaming workspace lint', () => {
           return meta.relativePath === 'b.p';
         },
         mapFolderRoot: (root) => `/mapped${root}`,
-        mapFileResult: (fileResult) => ({
-          ...fileResult,
-          relativePath: `mapped:${fileResult.relativePath}`,
-        }),
+        mapFileResult: (fileResult, meta) => {
+          mappedSeen.push(meta.relativePath);
+          return {
+            ...fileResult,
+            relativePath: `mapped:${fileResult.relativePath}`,
+          };
+        },
         onFileChecked: (file) => checked.push(file.relativePath),
-        onProgress: (update) => progress.push(update),
+        onProgress: (update) => progressed.push(update),
         yieldToEventLoop: async () => undefined,
         now: () => 0,
         progressIntervalMs: 0,
       },
     );
     expect(deferredSeen.sort()).toEqual(['a.p', 'b.p', 'c.p']);
+    expect(mappedSeen).toEqual(['a.p', 'c.p']);
     expect(checked).toEqual(['mapped:a.p', 'mapped:c.p']);
-    expect(progress.every((update) => update.final === false)).toBe(true);
-    expect(progress[0]!.totalFiles).toBe(2);
+    expect(progressed.every((update) => update.final === false)).toBe(true);
+    expect(progressed[0]!.totalFiles).toBe(2);
     expect(result.totalFiles).toBe(3);
     expect(result.folders[0]!.root.startsWith('/mapped')).toBe(true);
     expect(result.folders[0]!.files.map((file) => file.relativePath)).toEqual([
