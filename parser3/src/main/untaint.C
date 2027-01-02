@@ -33,6 +33,24 @@ inline void ec_append_raw(CORD_ec& result, char c) {
 	*(result[0].ec_bufptr++)=c;
 }
 
+#define ec_append_bytes(result, data, length) \
+	{ \
+		const char* ec_data=(data); \
+		size_t ec_left=(length); \
+		while(ec_left) { \
+			size_t ec_avail=(size_t)((result)[0].ec_buf + CORD_BUFSZ - (result)[0].ec_bufptr); \
+			if(!ec_avail) { \
+				CORD_ec_flush_buf(result); \
+				ec_avail=CORD_BUFSZ; \
+			} \
+			size_t ec_chunk=ec_left<ec_avail?ec_left:ec_avail; \
+			memcpy((result)[0].ec_bufptr, ec_data, ec_chunk); \
+			(result)[0].ec_bufptr+=ec_chunk; \
+			ec_data+=ec_chunk; \
+			ec_left-=ec_chunk; \
+		} \
+	}
+
 #undef CORD_ec_append
 // redefining to intercept flushes and implement whitespace optimization
 // of all consequent white space chars leaving only first one
@@ -74,29 +92,8 @@ inline void ec_append_raw(CORD_ec& result, char c) {
 	}
 
 #define to_char(c)  { CORD_ec_append(info->result, c); whitespace=false; }
-static inline CORD string_to_cord(const char* s) {
-	return AS_CORD(s);
-}
-#define to_string(s)  { CORD_ec_append_cord(info->result, string_to_cord(s)); whitespace=false; }
+#define to_string(s)  { const char* literal=(s); if(literal) ec_append_bytes(info->result, literal, strlen(literal)); whitespace=false; }
 #define _default CORD_ec_append(info->result, c)
-
-/// \u2028 and \u2029 (line/paragraph separators) and the next ones in utf-8 as \u20XX: they end a js string, see bug #1023;
-/// other bytes after 0xE2 are not taken here, so the loop escapes them as usual
-#define escape_u20XX { \
-	size_t index=CORD_pos_to_index(info->pos); \
-	unsigned char c2; \
-	if(info->charsets && info->charsets->source().isUTF8() && fragment_length>=2 \
-		&& (unsigned char)info->body->fetch(index+1)==0x80 \
-		&& (c2=(unsigned char)info->body->fetch(index+2))>=0xA8 && c2<=0xAF){ \
-		to_string("\\u20"); \
-		to_hex(c2-0x80); \
-		CORD_next(info->pos); \
-		CORD_next(info->pos); \
-		fragment_length-=2; \
-	} else { \
-		_default; \
-	} \
-}
 
 inline bool need_file_encode(unsigned char c){
 	// russian letters and space ENABLED
@@ -301,61 +298,61 @@ static bool utf8_continuation_byte(unsigned char c) {
 	return (c & 0xC0)==0x80;
 }
 
-static Utf8_sequence utf8_next_sequence(const String::Body* body, size_t index, size_t available) {
-	unsigned char first=(unsigned char)body->fetch(index);
+static Utf8_sequence utf8_next_sequence(const unsigned char* data, size_t available) {
+	unsigned char first=data[0];
 	if(first<0x80)
 		return {1, true};
 	if(first>=0xC2 && first<=0xDF) {
 		if(available<2)
 			return {1, false};
-		return utf8_continuation_byte((unsigned char)body->fetch(index+1))
+		return utf8_continuation_byte(data[1])
 			? Utf8_sequence{2, true}
 			: Utf8_sequence{1, false};
 	}
 	if(first>=0xE0 && first<=0xEF) {
 		if(available<2)
 			return {1, false};
-		unsigned char second=(unsigned char)body->fetch(index+1);
+		unsigned char second=data[1];
 		unsigned char min_second=first==0xE0?0xA0:0x80;
 		unsigned char max_second=first==0xED?0x9F:0xBF;
 		if(second<min_second || second>max_second)
 			return {1, false};
 		if(available<3)
 			return {2, false};
-		return utf8_continuation_byte((unsigned char)body->fetch(index+2))
+		return utf8_continuation_byte(data[2])
 			? Utf8_sequence{3, true}
 			: Utf8_sequence{2, false};
 	}
 	if(first>=0xF0 && first<=0xF4) {
 		if(available<2)
 			return {1, false};
-		unsigned char second=(unsigned char)body->fetch(index+1);
+		unsigned char second=data[1];
 		unsigned char min_second=first==0xF0?0x90:0x80;
 		unsigned char max_second=first==0xF4?0x8F:0xBF;
 		if(second<min_second || second>max_second)
 			return {1, false};
 		if(available<3)
 			return {2, false};
-		if(!utf8_continuation_byte((unsigned char)body->fetch(index+2)))
+		if(!utf8_continuation_byte(data[2]))
 			return {2, false};
 		if(available<4)
 			return {3, false};
-		return utf8_continuation_byte((unsigned char)body->fetch(index+3))
+		return utf8_continuation_byte(data[3])
 			? Utf8_sequence{4, true}
 			: Utf8_sequence{3, false};
 	}
 	return {1, false};
 }
 
-static String::Body sanitize_utf8_fragment(const String::Body& body, size_t begin, size_t length) {
+static String::Body sanitize_utf8_fragment(const char* data, size_t length) {
 	CORD_ec result;
 	CORD_ec_init(result);
+	const unsigned char* bytes=(const unsigned char*)data;
 	size_t offset=0;
 	while(offset<length) {
-		Utf8_sequence seq=utf8_next_sequence(&body, begin+offset, length-offset);
+		Utf8_sequence seq=utf8_next_sequence(bytes+offset, length-offset);
 		if(seq.valid) {
-			for(size_t i=0; i<seq.length; i++)
-				ec_append_raw(result, (char)body.fetch(begin+offset+i));
+			ec_append_bytes(result, data+offset, seq.length);
 		} else {
 			ec_append_raw(result, '\xEF');
 			ec_append_raw(result, '\xBF');
@@ -385,40 +382,60 @@ struct Cstr_to_string_body_block_info {
 };
 #endif
 
-#define escape_fragment_utf8(action) \
-	for(; fragment_length; ) { \
-		char c=CORD_pos_fetch(info->pos); \
-		unsigned char first=(unsigned char)c; \
-		fragment_length--; \
+#define fragment_bytes(info, len, holder) \
+	(!(info)->fragment_begin && (len)==(info)->body->length() \
+		? CORD_to_const_char_star((info)->body->get_cord(), (len)) \
+		: ((holder)=(info)->body->mid((info)->fragment_begin, (len)), (holder).cstr()))
+
+static inline bool js_special_ascii(unsigned char c) {
+	return c=='\n' || c=='\r' || c=='\0' || c=='"' || c=='\'' || c=='<' || c=='>' || c=='&' || c=='\\';
+}
+
+static inline bool json_special_ascii(unsigned char c) {
+	return c<0x20 || c=='"' || c=='\\' || c=='/';
+}
+
+#define escape_fragment_utf8(action, special) \
+	for(; ptr<end; ) { \
+		if(!optimize) { \
+			const unsigned char* run=ptr; \
+			while(ptr<end && *ptr<0x80 && !special(*ptr)) \
+				ptr++; \
+			if(ptr>run) { \
+				whitespace=false; \
+				ec_append_bytes(info->result, (const char*)run, (size_t)(ptr-run)); \
+				continue; \
+			} \
+		} \
+		unsigned char first=*ptr; \
+		size_t available=(size_t)(end-ptr); \
 		if(validate_utf8 && first>=0x80){ \
-			size_t index=CORD_pos_to_index(info->pos); \
-			Utf8_sequence seq=utf8_next_sequence(info->body, index, fragment_length+1); \
-			if(seq.valid && first==0xE2 && seq.length==3 \
-				&& (unsigned char)info->body->fetch(index+1)==0x80){ \
-				unsigned char c2=(unsigned char)info->body->fetch(index+2); \
+			Utf8_sequence seq=utf8_next_sequence(ptr, available); \
+			if(seq.valid && first==0xE2 && seq.length==3 && ptr[1]==0x80){ \
+				unsigned char c2=ptr[2]; \
 				if(c2>=0xA8 && c2<=0xAF){ \
 					to_string("\\u20"); \
 					to_hex(c2-0x80); \
-					pa_CORD_pos_advance(info->pos, 3); \
-					fragment_length-=2; \
+					ptr+=3; \
 					continue; \
 				} \
 			} \
-			if(seq.valid) \
-				ec_append(info->result, optimize, whitespace, info->pos, seq.length); \
-			else { \
+			if(seq.valid) { \
+				whitespace=false; \
+				ec_append_bytes(info->result, (const char*)ptr, seq.length); \
+				ptr+=seq.length; \
+			} else { \
 				if(!info->charsets->client().isUTF8()) { \
 					to_string("\\uFFFD"); \
 				} else { \
 					to_string("\xEF\xBF\xBD"); \
 				} \
-				pa_CORD_pos_advance(info->pos, seq.length); \
+				ptr+=seq.length; \
 			} \
-			fragment_length-=seq.length-1; \
 			continue; \
 		} \
+		char c=(char)*ptr++; \
 		action \
-		CORD_next(info->pos); \
 	}
 
 // @todo: replace info->body->mid with something that uses info->pos
@@ -523,20 +540,27 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 	case String::L_JS:
 		// quotes, < > & as \xXX: safe both inside <script> and in a quoted html attribute
 		validate_utf8=info->charsets && info->charsets->source().isUTF8();
-		escape_fragment_utf8(switch(c) {
-			case '\n': to_string("\\n");  break;
-			case '"': to_string("\\x22");  break;
-			case '\'': to_string("\\x27");  break;
-			case '<': to_string("\\x3C");  break;
-			case '>': to_string("\\x3E");  break;
-			case '&': to_string("\\x26");  break;
-			case '\\': to_string("\\\\");  break;
-			case '\xFF': to_string("\\\xFF");  break;
-			case '\r': to_string("\\r");  break;
-			case '\0': to_string("\\x00");  break;
-			case '\xE2': escape_u20XX; break;
-			default: _default; break;
-		});
+		{
+			String::Body fragment_holder;
+			const char* fragment_str=fragment_bytes(info, fragment_length, fragment_holder);
+			const unsigned char* ptr=(const unsigned char*)fragment_str;
+			const unsigned char* end=ptr+fragment_length;
+			if(fragment_length)
+				pa_CORD_pos_advance(info->pos, fragment_length);
+			escape_fragment_utf8(switch(c) {
+				case '\n': to_string("\\n");  break;
+				case '"': to_string("\\x22");  break;
+				case '\'': to_string("\\x27");  break;
+				case '<': to_string("\\x3C");  break;
+				case '>': to_string("\\x3E");  break;
+				case '&': to_string("\\x26");  break;
+				case '\\': to_string("\\\\");  break;
+				case '\xFF': to_string("\\\xFF");  break;
+				case '\r': to_string("\\r");  break;
+				case '\0': to_string("\\x00");  break;
+				default: _default; break;
+			}, js_special_ascii);
+		}
 		break;
 	case String::L_XML:
 		// [2]    Char    ::=    #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF] 
@@ -552,7 +576,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			case '<': to_string("&lt;");  break;
 			case '"': to_string("&quot;");  break;
 			case '\'': to_string("&apos;");  break;
-			default: 
+			default:
 				if(((unsigned char)c)<0x20) {
 					// fixing it, so that libxml would not result
 					// in fatal error parsing text
@@ -600,6 +624,12 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			validate_utf8=info->charsets && info->charsets->source().isUTF8();
 			if(info->charsets==NULL || info->charsets->client().isUTF8()){
 				// escaping to \uXXXX is not needed
+				String::Body fragment_holder;
+				const char* fragment_str=fragment_bytes(info, fragment_length, fragment_holder);
+				const unsigned char* ptr=(const unsigned char*)fragment_str;
+				const unsigned char* end=ptr+fragment_length;
+				if(fragment_length)
+					pa_CORD_pos_advance(info->pos, fragment_length);
 				escape_fragment_utf8(switch((unsigned char)c) {
 					case '\n': to_string("\\n");  break;
 					case '"' : to_string("\\\""); break;
@@ -609,8 +639,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 					case '\r': to_string("\\r");  break;
 					case '\b': to_string("\\b");  break;
 					case '\f': to_string("\\f");  break;
-					case 0xE2: escape_u20XX; break;
-					default: 
+					default:
 						if((unsigned char)c < 0x20){
 							to_string("\\u00");
 							to_hex(c);
@@ -618,14 +647,19 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 							_default;
 						}
 						break;
-				});
+				}, json_special_ascii);
 			} else {
-				String::Body fragment=validate_utf8
-					? sanitize_utf8_fragment(*info->body, info->fragment_begin, fragment_length)
-					: info->body->mid(info->fragment_begin, fragment_length);
+				String::Body fragment_holder;
+				const char* fragment_str=fragment_bytes(info, fragment_length, fragment_holder);
 				// skip source [we use recoded version]
-				pa_CORD_pos_advance(info->pos, fragment_length);
-				to_string(Charset::escape_JSON(String::C(fragment.cstr(), fragment.length()), info->charsets->source()).str);
+				if(fragment_length)
+					pa_CORD_pos_advance(info->pos, fragment_length);
+				if(validate_utf8) {
+					String::Body sanitized=sanitize_utf8_fragment(fragment_str, fragment_length);
+					to_string(Charset::escape_JSON(String::C(sanitized.cstr(), sanitized.length()), info->charsets->source()).str);
+				} else {
+					to_string(Charset::escape_JSON(String::C(fragment_str, fragment_length), info->charsets->source()).str);
+				}
 			}
 		}
 		break;

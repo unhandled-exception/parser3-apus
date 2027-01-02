@@ -174,6 +174,8 @@
 
 ### Изменено
 
+- Строковое ядро: `untaint` JS/JSON при UTF-8 source валидирует и выводит фрагмент без `body->fetch`/`CORD_pos` на каждый байт: обход идёт по непрерывному буферу с ASCII fast path и пакетной записью в `CORD_ec` (`ec_append_bytes`), а `to_string` пишет экранированные строки в буфер вместо `CORD_ec_append_cord` на каждый escape. На `tools/bench-parser3.sh` (`--repeats 5 --warmup 1`) `strings.untaint_json` 74,4→18,1 мс, `render_json` 52,5→38,2 мс, `render_js` 49,0→34,4 мс, `render` 394→351 мс, `strings` 553→481 мс; RSS `strings`/`render` снизился, `data` 213 504→213 520 КБ в пределах spread; размер бинарника 3 553 096→3 553 064 Б; добавлен `untaint_utf8_buffered_paths`, `unit`, golden, differential #767, security-oracle #766, ASan+UBSan и Docker — OK (#868).
+
 - Свёрнуты upstream-патчи 0008–0017 в три тематических патча:
   `0008-cord-memory-safety` (0008+0010+0015+0016),
   `0009-nul-bytes-are-data` (0011+0012) и

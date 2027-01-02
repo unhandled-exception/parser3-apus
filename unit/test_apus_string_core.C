@@ -1937,6 +1937,49 @@ static void test_untaint_client_charsets() {
 	CHECK_EQ(untainted(cp1251, String::L_JSON, &cs_src_win_client_win), std::string("A\\u041FB"));
 }
 
+static void test_untaint_utf8_buffered_paths() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+	Request_charsets cs(utf8, utf8, utf8);
+	Request_charsets cs1251(utf8, win1251, utf8);
+	std::string input="Привет <tag>&\"'\\";
+	input+=std::string("\xE2\x80\xA8", 3);
+	input+="мир";
+
+	std::string flat_js=untainted(input, String::L_JS, &cs);
+	std::string flat_json=untainted(input, String::L_JSON, &cs);
+	std::string flat_json1251=untainted(input, String::L_JSON, &cs1251);
+
+	// Целиком rope-тело без кэширования плоской копии в исходном Body.
+	String rope=make_rope_string(input, String::L_TAINTED);
+	CHECK_EQ(bytes(rope.cstr_to_string_body_untaint(String::L_JS, 0, &cs)), flat_js);
+	CHECK(language_oracle_ok(String::L_JS, input, flat_js));
+	CHECK_EQ(bytes(rope.cstr_to_string_body_untaint(String::L_JSON, 0, &cs)), flat_json);
+	CHECK(language_oracle_ok(String::L_JSON, input, flat_json));
+	CHECK_EQ(bytes(rope.cstr_to_string_body_untaint(String::L_JSON, 0, &cs1251)), flat_json1251);
+	CHECK(language_oracle_ok(String::L_JSON, input, flat_json1251));
+
+	// Смешанные языки: tainted-фрагмент в середине идёт через mid(), а не через всё тело.
+	String tainted_rope=make_rope_string(input, String::L_TAINTED);
+	String mixed_json("prefix:", String::L_CLEAN);
+	mixed_json.append(tainted_rope, String::L_JSON);
+	mixed_json << String(":suffix", String::L_CLEAN);
+	CHECK_EQ(bytes(mixed_json.cstr_to_string_body_untaint(String::L_JSON, 0, &cs)),
+		"prefix:" + flat_json + ":suffix");
+
+	String mixed_js("prefix:", String::L_CLEAN);
+	mixed_js.append(make_rope_string(input, String::L_TAINTED), String::L_JS);
+	mixed_js << String(":suffix", String::L_CLEAN);
+	CHECK_EQ(bytes(mixed_js.cstr_to_string_body_untaint(String::L_JS, 0, &cs)),
+		"prefix:" + flat_js + ":suffix");
+
+	String mixed_json1251("prefix:", String::L_CLEAN);
+	mixed_json1251.append(make_rope_string(input, String::L_TAINTED), String::L_JSON);
+	mixed_json1251 << String(":suffix", String::L_CLEAN);
+	CHECK_EQ(bytes(mixed_json1251.cstr_to_string_body_untaint(String::L_JSON, 0, &cs1251)),
+		"prefix:" + flat_json1251 + ":suffix");
+}
+
 static void test_taint_conversion() {
 	Charset& utf8=pa_charsets.get_direct("UTF-8");
 	Request_charsets cs(utf8, utf8, utf8);
@@ -2339,6 +2382,7 @@ int main() {
 	run_test("security_oracle", test_security_oracle);
 	run_test("security_oracle_extended", test_security_oracle_extended);
 	run_test("untaint_client_charsets", test_untaint_client_charsets);
+	run_test("untaint_utf8_buffered_paths", test_untaint_utf8_buffered_paths);
 	run_test("taint_conversion", test_taint_conversion);
 	run_test("nul_contract", test_nul_contract);
 	run_test("unescape_nul", test_unescape_nul);
