@@ -73,18 +73,18 @@ README расширения.
 счётчики `summary` и не отправляет прогресс; `workspaceScan` и опубликованные
 диагностики не меняются. Прогресс публикует только активный запуск: сервер
 рассылает уведомление `parser3-apus/lintWorkspaceProgress` с полями `folders`,
-`summary`, `totalFiles` и `final`. Промежуточные тики имеют `final: false`,
+`summary`, `totalFiles` и `final`. Промежуточные тики имеют `final: false`,
 не включают отложенные открытые файлы и считают `totalFiles` по проверяемым
 файлам; финальный тик `final: true` сервер отправляет всегда, в том числе
 после отмены или устаревания по epoch. При отмене сначала восстанавливается
 снимок диагностик (включая `forget` для URI вне снимка), затем последним
-уведомлением уходит `final: true` с `folders` и `summary` последнего
-промежуточного тика и `totalFiles` всех целей. Финальный ответ сохраняет
+уведомлением уходит `final: true` с `folders` и `summary` последнего
+промежуточного тика и `totalFiles` всех целей. Финальный ответ сохраняет
 форму `{ folders, summary, cancelled }`, без внутренних полей `deferred` и
 `totalFiles`. Открытые и изменившиеся во время скана файлы не попадают в
 `workspaceScan`; для закрытых файлов сервер хранит канонический ключ
-`workspaceScan` и presentation URI, а `lastWorkspaceScan` хранит disk-снимок
-без URI. Открытие файла переносит его запись в `suspended`; закрытие
+`workspaceScan` и presentation URI, а `lastWorkspaceScan` хранит disk-снимок
+без URI. Открытие файла переносит его запись в `suspended`; закрытие
 последнего алиаса пересчитывает файл с диска под текущим presentation URI,
 только если файл уже участвовал в скане. Для никогда не сканированного файла
 диагностики закрытых вкладок только очищаются. Если файлов `.p`/`.pt` нет,
@@ -100,7 +100,7 @@ README расширения.
 Для открытого запроса `uri` равен URI запроса; для закрытого запроса при
 открытых алиасах `uri` равен primary presentation URI, диагностики читаются с
 диска, а публикуются только под открытыми алиасами; для полностью закрытого
-файла публикация идёт под primary URI с записью в `workspaceScan` и
+файла публикация идёт под primary URI с записью в `workspaceScan` и
 `lastWorkspaceScan`. Неиндексированный или удалённый с диска файл возвращает
 `null` после очистки; non-file/`untitled:` ключуется по точному URI.
 Выполнение `lintFile`, `lintWorkspace` и очистки сериализуется общей очередью:
@@ -110,11 +110,11 @@ README расширения.
 
 Запрос `parser3-apus/clearLintDiagnostics` без параметров выполняет FIFO-задачу
 и очищает `workspaceScan`, `lastWorkspaceScan`, `suspended`, все открытые
-алиасы и `publishedDiagnostics` без пустых снимков; возвращает
+алиасы и `publishedDiagnostics` без пустых снимков; возвращает
 `{ "cleared": N }`, где `N` — число URI, для которых отправлена очистка.
 `preserveUris` внутреннего `clearLintDiagnosticsState` подавляет только
-отправку `[]` и удаление снимка в `publishedDiagnostics`, но не оставляет
-записи в `workspaceScan`/`suspended`.
+отправку `[]` и удаление снимка в `publishedDiagnostics`, но не оставляет
+записи в `workspaceScan`/`suspended`.
 
 Presentation (client) URI для файлов workspace и внешних документов строит
 `ClientUriMapper`: канонический путь остаётся внутренним ключом индекса и

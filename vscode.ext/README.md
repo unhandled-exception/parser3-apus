@@ -331,7 +331,6 @@ SQL-фрагментами тела методов PF2 (`_all*`/`join*Model` и�
 
 ---
 
-
 # Parser3 APUS for VS Code
 
 Parser3 APUS is an independent Parser3 extension for VS Code. Extension ID:

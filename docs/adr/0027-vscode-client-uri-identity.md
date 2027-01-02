@@ -35,12 +35,12 @@ symlink-вкладка получала второй редактор или ч�
   `workspace/didChangeWorkspaceFolders`, `didOpen`, `didChange` и `didClose`;
   миграция presentation-ключей и overlay/диагностик выполняется FIFO-очередью
   состояния.
-- `publishedDiagnostics` хранит последние нормальные снимки по presentation
-  URI. `workspaceScan` хранит закрытые файлы по canonical path с primary
-  presentation URI, `lastWorkspaceScan` — disk-диагностики без URI, `suspended`
-  — снятую при открытии запись. Очистка всегда удаляет scan-структуры, а
-  `preserveUris` подавляет только отправку `[]`/удаление снимка в
-  `publishedDiagnostics`.
+- `publishedDiagnostics` хранит последние нормальные снимки по presentation
+  URI. `workspaceScan` хранит закрытые файлы по canonical path с primary
+  presentation URI, `lastWorkspaceScan` — disk-диагностики без URI,
+  `suspended` — снятую при открытии запись. Очистка всегда удаляет
+  scan-структуры, а `preserveUris` подавляет только отправку `[]`/удаление
+  снимка в `publishedDiagnostics`.
 - Сервер использует единую FIFO-очередь `stateQueue` для мутаций состояния и
   lint-операций, parse-only `DocumentManager` без собственного debounce и
   server-owned FSM `pendingPublish` со снимками буферов открытых алиасов.
