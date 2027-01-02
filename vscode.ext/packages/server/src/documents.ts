@@ -8,22 +8,31 @@ export interface DocumentState {
   uri: string;
   document: TextDocument;
   version: number;
-  parsed?: ParseResult;
+  parsed?: ParseResult | undefined;
   dirty: boolean;
   generation: number;
-  timer?: NodeJS.Timeout | undefined;
 }
 
 export type ParseCallback = (uri: string, text: string, parsed: ParseResult) => void;
 
+export interface DocumentManagerOptions {
+  notify?: boolean;
+  onParsed?: ParseCallback;
+}
+
+export interface EnsureParsedOptions {
+  notify?: boolean;
+  canonicalPath?: string;
+}
+
 export class DocumentManager {
   private docs = new Map<string, DocumentState>();
-  private debounceMs: number;
-  private onParsed: ParseCallback;
+  private readonly defaultNotify: boolean;
+  private readonly onParsed: ParseCallback | undefined;
 
-  constructor(onParsed: ParseCallback, debounceMs = 40) {
-    this.onParsed = onParsed;
-    this.debounceMs = debounceMs;
+  constructor(options: DocumentManagerOptions = {}) {
+    this.onParsed = options.onParsed;
+    this.defaultNotify = options.notify === true && options.onParsed !== undefined;
   }
 
   open(uri: string, text: string, version = 0): void {
@@ -36,7 +45,6 @@ export class DocumentManager {
       generation: 0,
     };
     this.docs.set(uri, state);
-    this.schedule(state);
   }
 
   change(uri: string, changes: TextDocumentContentChangeEvent[], version?: number): void {
@@ -46,12 +54,11 @@ export class DocumentManager {
     state.document = TextDocument.update(state.document, changes, nextVersion);
     state.version = nextVersion;
     state.dirty = true;
-    this.schedule(state);
+    state.parsed = undefined;
+    state.generation++;
   }
 
   close(uri: string): void {
-    const state = this.docs.get(uri);
-    if (state?.timer) clearTimeout(state.timer);
     this.docs.delete(uri);
   }
 
@@ -67,44 +74,26 @@ export class DocumentManager {
     return this.docs.get(uri)?.document.getText();
   }
 
-  private schedule(state: DocumentState): void {
-    if (state.timer) clearTimeout(state.timer);
-    const generation = ++state.generation;
-    state.timer = setTimeout(() => {
-      if (state.generation !== generation) return;
-      state.timer = undefined;
-      this.parseState(state);
-    }, this.debounceMs);
-    if (typeof state.timer.unref === 'function') state.timer.unref();
-  }
-
-  private parseState(state: DocumentState): void {
-    if (!state.dirty && state.parsed) return;
-    const text = state.document.getText();
-    const parsed = parse(text, { file: state.uri });
-    state.parsed = parsed;
-    state.dirty = false;
-    this.onParsed(state.uri, text, parsed);
-  }
-
-  /** Вернуть текущий разбор, синхронно разобрав, если дебаунс ещё ожидает. */
-  ensureParsed(uri: string): { document: TextDocument; parsed: ParseResult } | undefined {
+  /** Вернуть документ и разбор, синхронно разобрав буфер при необходимости. */
+  ensureParsed(
+    uri: string,
+    options: EnsureParsedOptions = {},
+  ): { document: TextDocument; parsed: ParseResult } | undefined {
     const state = this.docs.get(uri);
     if (!state) return undefined;
-    if (state.timer) {
-      clearTimeout(state.timer);
-      state.timer = undefined;
-    }
     if (state.dirty || !state.parsed) {
-      this.parseState(state);
+      const text = state.document.getText();
+      const parsed = parse(text, { file: options.canonicalPath ?? state.uri });
+      state.parsed = parsed;
+      state.dirty = false;
+      const notify =
+        options.notify !== undefined ? options.notify : this.defaultNotify;
+      if (notify && this.onParsed) this.onParsed(state.uri, text, parsed);
     }
     return { document: state.document, parsed: state.parsed! };
   }
 
   dispose(): void {
-    for (const state of this.docs.values()) {
-      if (state.timer) clearTimeout(state.timer);
-    }
     this.docs.clear();
   }
 }
@@ -151,14 +140,14 @@ export class PendingDocumentWork {
     state: ReturnType<DocumentManager['ensureParsed']>;
     iterations: number;
   }> {
-    let state = documents.ensureParsed(uri);
+    let state = documents.ensureParsed(uri, { notify: false });
     let iterations = 0;
     for (;;) {
       iterations++;
       const text = state?.document.getText();
       const parsed = state?.parsed;
       await this.waitIdle(getWorkspaceReady);
-      const latest = documents.ensureParsed(uri);
+      const latest = documents.ensureParsed(uri, { notify: false });
       if (!state && !latest) {
         state = latest;
         break;

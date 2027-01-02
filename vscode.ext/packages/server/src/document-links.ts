@@ -107,7 +107,7 @@ export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): Docu
     (offset) => project.isDynamicOffset(file, offset),
   );
   for (const binding of project.getModuleBindings()) {
-    if (binding.file !== file) continue;
+    if (binding.file.path !== file.path) continue;
     const classDef = binding.classDef;
     if (!classDef || !classDef.targetPath) continue;
     const targetFile = project.getFile(classDef.targetPath);
@@ -115,7 +115,7 @@ export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): Docu
     links.push({ range: rangeToLsp(file, classDef.range), target: targetFile.uri });
   }
   for (const literal of project.getClassDefLiterals()) {
-    if (literal.file !== file) continue;
+    if (literal.file.path !== file.path) continue;
     links.push({
       range: rangeToLsp(file, literal.classDef.range),
       target: literal.targetFile.uri,

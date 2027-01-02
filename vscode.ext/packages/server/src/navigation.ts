@@ -1054,9 +1054,12 @@ function collectDefinition(
   uri: string,
   position: { line: number; character: number },
   isCancelled?: CancellationCheck,
+  freshFile?: IndexedFile,
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
-  const { file, project } = workspace.locate(uri);
+  const located = workspace.locate(uri);
+  const file = freshFile ?? located.file;
+  const project = located.project;
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
@@ -1370,9 +1373,10 @@ export function getDefinition(
   uri: string,
   position: { line: number; character: number },
   isCancelled?: CancellationCheck,
+  freshFile?: IndexedFile,
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
-  const locations = collectDefinition(workspace, uri, position, isCancelled);
+  const locations = collectDefinition(workspace, uri, position, isCancelled, freshFile);
   return isCancelled?.() ? [] : locations;
 }
 
@@ -1382,9 +1386,12 @@ function collectReferences(
   position: { line: number; character: number },
   includeDeclaration = true,
   isCancelled?: CancellationCheck,
+  freshFile?: IndexedFile,
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
-  const { file, project } = workspace.locate(uri);
+  const located = workspace.locate(uri);
+  const file = freshFile ?? located.file;
+  const project = located.project;
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
@@ -1783,6 +1790,7 @@ export function getReferences(
   position: { line: number; character: number },
   includeDeclaration = true,
   isCancelled?: CancellationCheck,
+  freshFile?: IndexedFile,
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
   const locations = collectReferences(
@@ -1791,6 +1799,7 @@ export function getReferences(
     position,
     includeDeclaration,
     isCancelled,
+    freshFile,
   );
   return isCancelled?.() ? [] : locations;
 }

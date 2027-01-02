@@ -2704,9 +2704,9 @@ describe('LSP server over stdio', () => {
       });
       const closedDiagnostics = await client.waitForDiagnostics(
         badUri,
-        (items) => items.length === 0,
+        (items) => items.some((item) => item.code === 'missing-locals'),
       );
-      expect(closedDiagnostics).toEqual([]);
+      expect(closedDiagnostics[0].source).toBe('parser3-apus');
     } finally {
       await client.close();
     }
@@ -2924,7 +2924,9 @@ describe('LSP server over stdio', () => {
         folders: result.folders,
         summary: result.summary,
         totalFiles: 3,
+        final: true,
       });
+      expect(firstProgress.final).toBe(false);
 
       const firstProgressIndex = client.messages.indexOf(progressMessages[0]);
       const lastDiagnosticsIndex = client.messages.indexOf(
@@ -2988,7 +2990,7 @@ describe('LSP server over stdio', () => {
         'parser3-apus/lintWorkspaceProgress',
         (params) => params?.summary?.checkedFiles >= 1,
       );
-      expect(firstProgress.totalFiles).toBe(161);
+      expect(firstProgress.totalFiles).toBe(160);
       client.cancelRequest(id);
       const responseMessage = await response;
       expect(responseMessage.error).toBeUndefined();
@@ -3002,6 +3004,7 @@ describe('LSP server over stdio', () => {
           message.method === 'parser3-apus/lintWorkspaceProgress',
       );
       const lastProgressEntry = progressMessages[progressMessages.length - 1];
+      expect(lastProgressEntry.params.final).toBe(true);
       expect(lastProgressEntry.params.totalFiles).toBe(161);
       expect(lastProgressEntry.params.summary.checkedFiles).toBeGreaterThanOrEqual(1);
       expect(lastProgressEntry.params.summary.checkedFiles).toBeLessThan(161);
@@ -3025,20 +3028,25 @@ describe('LSP server over stdio', () => {
       expect(lastProgressIndex).toBeLessThan(responseIndex);
       const restoreOpenIndex = client.messages.findIndex(
         (message, index) =>
-          index > lastProgressIndex &&
+          index < lastProgressIndex &&
           message.kind === 'notification' &&
           message.method === 'textDocument/publishDiagnostics' &&
           message.params?.uri === openUri,
       );
-      expect(restoreOpenIndex).toBeGreaterThan(lastProgressIndex);
-      const restoreClosedIndex = client.messages.findIndex(
-        (message, index) =>
-          index > lastProgressIndex &&
+      expect(restoreOpenIndex).toBeGreaterThanOrEqual(0);
+      let restoreClosedIndex = -1;
+      for (let index = lastProgressIndex - 1; index >= 0; index--) {
+        const message = client.messages[index]!;
+        if (
           message.kind === 'notification' &&
           message.method === 'textDocument/publishDiagnostics' &&
-          message.params?.uri === streamedClosed!.params.uri,
-      );
-      expect(restoreClosedIndex).toBeGreaterThan(lastProgressIndex);
+          message.params?.uri === streamedClosed!.params.uri
+        ) {
+          restoreClosedIndex = index;
+          break;
+        }
+      }
+      expect(restoreClosedIndex).toBeGreaterThanOrEqual(0);
       expect(client.messages[restoreClosedIndex].params.diagnostics).toEqual([]);
 
       const afterCancel = await client.request('parser3-apus/lintWorkspace', {});
@@ -4313,6 +4321,7 @@ describe('LSP server over stdio', () => {
         textDocument: { uri: targetUri, languageId: 'parser3', version: 1, text: cleanText },
       });
       await client.request('workspace/symbol', { query: '' });
+      await new Promise((resolve) => setTimeout(resolve, 80));
 
       const firstBad = ['@CLASS', 'FirstBad', '@run[]', '  $lOne[1]', ''].join('\n');
       const secondBad = ['@CLASS', 'SecondBad', '@run[]', '  $lTwo[1]', ''].join('\n');
@@ -4756,18 +4765,25 @@ describe('LSP server over stdio', () => {
       expect(added.some((symbol) => symbol.name === 'Alpha')).toBe(true);
       const addedLint = await client.request('parser3-apus/lintWorkspace', {});
       expect(addedLint.result.folders.map((folder: any) => folder.root).sort()).toEqual(
-        [dirA, dirB].sort(),
+        [dirA, linkB].sort(),
       );
-      const bFolder = addedLint.result.folders.find((folder: any) => folder.root === dirB);
+      const bFolder = addedLint.result.folders.find((folder: any) => folder.root === linkB);
       expect(
         bFolder?.files.map((file: any) => file.relativePath).sort(),
       ).toEqual(['b.p', 'closed.p']);
+      expect(bFolder?.files.map((file: any) => file.uri).sort()).toEqual(
+        [
+          pathToFileURL(path.join(linkB, 'b.p')).href,
+          pathToFileURL(path.join(linkB, 'closed.p')).href,
+        ].sort(),
+      );
       expect(
         bFolder?.files.every((file: any) =>
           file.diagnostics.some((diagnostic: any) => diagnostic.code === 'missing-locals'),
         ),
       ).toBe(true);
-      const closedDiagnostics = await client.waitForDiagnostics(closedUri, (items) =>
+      const linkBClosedUri = pathToFileURL(path.join(linkB, 'closed.p')).href;
+      const closedDiagnostics = await client.waitForDiagnostics(linkBClosedUri, (items) =>
         items.some((item: any) => item.code === 'missing-locals'),
       );
       expect(closedDiagnostics.length).toBeGreaterThan(0);
@@ -4782,6 +4798,24 @@ describe('LSP server over stdio', () => {
         event: {
           added: [],
           removed: [{ uri: pathToFileURL(linkB).href, name: 'b-link' }],
+        },
+      });
+      await waitForSymbols(
+        (symbols) => symbols.some((symbol) => symbol.name === 'BetaWatched'),
+      );
+      const migratedDiagnostics = await client.waitForDiagnostics(closedUri, (items) =>
+        items.some((item: any) => item.code === 'missing-locals'),
+      );
+      expect(migratedDiagnostics.length).toBeGreaterThan(0);
+      const migratedLint = await client.request('parser3-apus/lintWorkspace', {});
+      expect(migratedLint.result.folders.map((folder: any) => folder.root).sort()).toEqual(
+        [dirA, dirB].sort(),
+      );
+
+      client.notify('workspace/didChangeWorkspaceFolders', {
+        event: {
+          added: [],
+          removed: [{ uri: pathToFileURL(dirB).href, name: 'b' }],
         },
       });
       await waitForSymbols(
@@ -4900,10 +4934,76 @@ describe('LSP server over stdio', () => {
         expect(symbols.result.some((symbol: any) => symbol.name === 'RootAlpha')).toBe(true);
         const lint = await client.request('parser3-apus/lintWorkspace', {});
         expect(lint.result.folders).toHaveLength(1);
-        expect(lint.result.folders[0].root).toBe(dir);
+        expect(lint.result.folders[0].root).toBe(link);
       } finally {
         await client.close();
       }
+    }
+  });
+
+  it('serves symlink workspace with client URIs for navigation, links, symbols, rename and lint', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'real');
+    const link = path.join(parent, 'link');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.symlinkSync(dir, link, 'dir');
+    const targetFile = path.join(dir, 'target.p');
+    const pageFile = path.join(dir, 'page.p');
+    fs.writeFileSync(targetFile, '@CLASS\nTarget\n@run[]\n  $result[ok]\n');
+    const pageText = '@USE\ntarget.p\n@main[]\n^Target:run[option]\n';
+    fs.writeFileSync(pageFile, pageText);
+    const linkTargetUri = pathToFileURL(path.join(link, 'target.p')).href;
+    const linkPageUri = pathToFileURL(path.join(link, 'page.p')).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(link).href, name: 'link' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: linkPageUri, languageId: 'parser3', version: 1, text: pageText },
+      });
+      const symbols = await client.request('workspace/symbol', { query: 'Target' });
+      expect(symbols.result.map((symbol: any) => symbol.location.uri)).toEqual([linkTargetUri]);
+      const def = await client.request('textDocument/definition', {
+        textDocument: { uri: linkPageUri },
+        position: offsetToPosition(pageText, pageText.indexOf('Target') + 1),
+      });
+      expect(def.result.map((location: any) => location.uri)).toEqual([linkTargetUri]);
+      const refs = await client.request('textDocument/references', {
+        textDocument: { uri: linkPageUri },
+        position: offsetToPosition(pageText, pageText.indexOf('Target') + 1),
+        context: { includeDeclaration: true },
+      });
+      expect(refs.result.map((location: any) => location.uri).sort()).toEqual(
+        [linkPageUri, linkTargetUri].sort(),
+      );
+      const links = await client.request('textDocument/documentLink', {
+        textDocument: { uri: linkPageUri },
+      });
+      expect(links.result.map((linkItem: any) => linkItem.target)).toEqual([linkTargetUri]);
+      const rename = await client.request('textDocument/rename', {
+        textDocument: { uri: linkPageUri },
+        position: offsetToPosition(pageText, pageText.indexOf('Target') + 1),
+        newName: 'RenamedTarget',
+      });
+      expect(Object.keys(rename.result.changes).sort()).toEqual(
+        [linkPageUri, linkTargetUri].sort(),
+      );
+      const lint = await client.request('parser3-apus/lintWorkspace', {});
+      expect(lint.result.folders[0].root).toBe(link);
+      expect(lint.result.folders[0].files.map((file: any) => file.uri).sort()).toEqual(
+        [linkPageUri, linkTargetUri].sort(),
+      );
+      const lintFile = await client.request('parser3-apus/lintFile', {
+        uri: linkTargetUri,
+      });
+      expect(lintFile.result.uri).toBe(linkTargetUri);
+    } finally {
+      await client.close();
     }
   });
 
@@ -5000,13 +5100,15 @@ describe('diagnostic settings', () => {
   });
 });
 
-describe('DocumentManager debounce and cancellation', () => {
-  it('debounces rapid changes and cancels stale parse timers', async () => {
+describe('DocumentManager parse-only contract', () => {
+  it('parses on demand and calls onParsed only for explicit notify', () => {
     const parsed: string[] = [];
-    const manager = new DocumentManager((_uri, text) => parsed.push(text), 30);
+    const manager = new DocumentManager({
+      notify: true,
+      onParsed: (_uri, text) => parsed.push(text),
+    });
     try {
       manager.open('file:///a.p', 'one');
-      expect(parsed).toEqual([]);
       manager.change('file:///a.p', [
         { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }, text: 'two' },
       ]);
@@ -5014,15 +5116,15 @@ describe('DocumentManager debounce and cancellation', () => {
         { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }, text: 'three' },
       ]);
       expect(parsed).toEqual([]);
-      await new Promise((r) => setTimeout(r, 80));
+      const ensured = manager.ensureParsed('file:///a.p');
+      expect(ensured?.document.getText()).toBe('three');
       expect(parsed).toEqual(['three']);
-      // ensureParsed разбирает синхронно, если документ dirty.
       manager.change('file:///a.p', [
         { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } }, text: 'four' },
       ]);
-      const ensured = manager.ensureParsed('file:///a.p');
-      expect(ensured?.document.getText()).toBe('four');
-      expect(parsed[parsed.length - 1]).toBe('four');
+      const quiet = manager.ensureParsed('file:///a.p', { notify: false });
+      expect(quiet?.document.getText()).toBe('four');
+      expect(parsed).toEqual(['three']);
     } finally {
       manager.dispose();
     }

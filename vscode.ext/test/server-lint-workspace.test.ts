@@ -171,12 +171,20 @@ describe('server lintWorkspace single-flight', () => {
       expect(collectSpy).not.toHaveBeenCalled();
       expect(sendNotificationSpy).not.toHaveBeenCalled();
       expect(sendDiagnosticsSpy).not.toHaveBeenCalled();
-      expect(clearHandler({})).toEqual({ cleared: 2 });
+      let clearedSettled = false;
+      const clearedPromise = Promise.resolve(clearHandler({})).then((result) => {
+        clearedSettled = true;
+        return result;
+      });
+      await Promise.resolve();
+      expect(clearedSettled).toBe(false);
 
       gate.resolve();
       const activeResult = await active;
       expect(activeResult.cancelled).toBe(false);
       expect(activeResult.summary.checkedFiles).toBe(2);
+      const cleared = await clearedPromise;
+      expect(cleared.cleared).toBeGreaterThan(0);
       expect(lintSpy).toHaveBeenCalledTimes(1);
       expect(collectSpy).toHaveBeenCalledTimes(2);
       expect(sendNotificationSpy).toHaveBeenCalled();

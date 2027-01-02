@@ -76,6 +76,11 @@ cd vscode.ext && npm run test:all
 
 ## Оформление PR
 
+Для сабтикетов эпика #786 PR открывается в `feature/786-vscode-epic` из
+ветки `feature/<iid>-<slug>`, созданной от неё; база `code-review` и
+benchmark — эта ветка, CI и platforms запускает только финальный PR эпика в
+`apus-dev` (ADR 0027).
+
 PR в `apus-dev` открывается из ветки `feature/<iid>-<slug>` по шаблону
 [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md).
 Сообщения коммитов заканчиваются ссылкой `(#<iid>)`; заголовок PR принято завершать той же ссылкой.

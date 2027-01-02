@@ -10,13 +10,17 @@ import { BENCHMARK_RULE_SETS, benchmarkRuleSettings } from './benchmark-lsp-rule
 const require = createRequire(import.meta.url);
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const extRoot = path.resolve(scriptDir, '..');
+const distRoot = process.env.BENCH_DIST_ROOT
+  ? path.resolve(process.env.BENCH_DIST_ROOT)
+  : extRoot;
 
-const catalogPath = path.join(extRoot, 'packages', 'catalog', 'dist', 'index.js');
-const serverIndexPath = path.join(extRoot, 'packages', 'server', 'dist', 'index.js');
-const diagnosticsPath = path.join(extRoot, 'packages', 'server', 'dist', 'diagnostics.js');
-const variablesPath = path.join(extRoot, 'packages', 'server', 'dist', 'variables.js');
-const parserPath = path.join(extRoot, 'packages', 'parser', 'dist', 'index.js');
-const serverBundle = path.join(extRoot, 'packages', 'server', 'dist', 'parser3-apus-lsp.js');
+const catalogPath = path.join(distRoot, 'packages', 'catalog', 'dist', 'index.js');
+const serverIndexPath = path.join(distRoot, 'packages', 'server', 'dist', 'index.js');
+const diagnosticsPath = path.join(distRoot, 'packages', 'server', 'dist', 'diagnostics.js');
+const variablesPath = path.join(distRoot, 'packages', 'server', 'dist', 'variables.js');
+const parserPath = path.join(distRoot, 'packages', 'parser', 'dist', 'index.js');
+const serverBundle = path.join(distRoot, 'packages', 'server', 'dist', 'parser3-apus-lsp.js');
+const clientUrisPath = path.join(distRoot, 'packages', 'server', 'dist', 'client-uris.js');
 for (const file of [catalogPath, serverIndexPath, variablesPath, parserPath, serverBundle]) {
   if (!fs.existsSync(file)) {
     console.error(`dist is missing (${file}); run \`npm run build\` first`);
@@ -58,6 +62,26 @@ const {
   DEFAULT_DIAGNOSTIC_RULES,
 } = require(serverIndexPath);
 const buildVariableIndex = variablesModule.buildVariableIndex;
+let ClientUriMapper;
+let benchmarkPathCodec;
+let benchmarkFileUrlCodec;
+try {
+  const clientUris = require(clientUrisPath);
+  ClientUriMapper = clientUris.ClientUriMapper;
+  benchmarkPathCodec = clientUris.pathCodec;
+  benchmarkFileUrlCodec = clientUris.fileUrlCodec;
+} catch {
+  // Старый dist без client-uris.js: используем identity-адаптер.
+}
+const benchmarkMapper = ClientUriMapper
+  ? new ClientUriMapper({
+      platform: process.platform,
+      path: benchmarkPathCodec(process.platform),
+      url: benchmarkFileUrlCodec(process.platform),
+    })
+  : {
+      toClientUri: (target) => ('uri' in target ? target.uri : target.canonicalPath),
+    };
 
 const repeats = Math.max(1, Number(process.env.BENCH_REPEATS || 3));
 const externalRoots = (process.env.BENCH_ROOTS || '')
@@ -1219,6 +1243,30 @@ async function main() {
         throw new Error('benchmark getHover(ordinary) returned no hover');
       }
       console.log(`ordinary hover (${ordinaryTarget.label}): yes`);
+      const mappingItems = await measure(
+        'map client URIs (locations)',
+        () =>
+          ordinaryDefinitions.map((location) =>
+            benchmarkMapper.toClientUri({ uri: location.uri }),
+          ),
+        repeats,
+      );
+      console.log(`mapping locations: items=${mappingItems.length}`);
+      const mappingEdits = await measure(
+        'map client URIs (WorkspaceEdit keys)',
+        () => {
+          const edit = getRenameEdits(
+            workspace,
+            file.uri,
+            ordinaryTarget.position,
+            'renamedBenchmarkIdentifier',
+          );
+          if ('error' in edit) return 0;
+          return Object.keys(edit.edit.changes ?? {}).length;
+        },
+        repeats,
+      );
+      console.log(`mapping edits: keys=${mappingEdits}`);
     }
 
     let referenceTarget;
