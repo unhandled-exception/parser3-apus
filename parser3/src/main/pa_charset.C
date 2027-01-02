@@ -324,6 +324,33 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
 	const XMLByte* srcEnd=srcData+srcLen;
 	XMLByte* outPtr=toFill;
 	XMLByte* outEnd=toFill+toFillLen;
+	const XMLCh* fromTable=tables.fromTable;
+
+	// при запасе 6 байт на байт входа проверки границ не нужны
+	if((size_t)(outEnd-outPtr)>=(size_t)(srcEnd-srcPtr)*6) {
+		while(srcPtr<srcEnd) {
+			uint curVal=fromTable[*srcPtr];
+			if(curVal<0x80) {
+				*outPtr++=curVal ? (XMLByte)curVal : '?';
+				srcPtr++;
+				continue;
+			}
+			if(curVal<0x800) {
+				*outPtr++=(XMLByte)(0xC0 | (curVal>>6));
+				*outPtr++=(XMLByte)(0x80 | (curVal&0x3F));
+				srcPtr++;
+				continue;
+			}
+			if(curVal<0x10000) {
+				*outPtr++=(XMLByte)(0xE0 | (curVal>>12));
+				*outPtr++=(XMLByte)(0x80 | ((curVal>>6)&0x3F));
+				*outPtr++=(XMLByte)(0x80 | (curVal&0x3F));
+				srcPtr++;
+				continue;
+			}
+			break;
+		}
+	}
 
 	while(srcPtr<srcEnd) {
 		uint curVal = tables.fromTable[*srcPtr];
@@ -800,6 +827,20 @@ String& Charset::escape_JSON(const String& src, const Charset& source_charset) {
 
 const String::C Charset::transcodeToUTF8(const String::C src) const {
 	int src_length=src.length;
+	const int stack_limit=1024;
+	// короткие строки пишем в стек и отдаём точную GC-копию одним проходом
+	if(src_length<=stack_limit) {
+		XMLByte stack_body[stack_limit*6+1];
+		int input_length=src_length;
+		int output_length=src_length*6;
+		if(::transcodeToUTF8((XMLByte*)src.str, input_length,
+			stack_body, output_length, tables)==0) {
+			XMLByte* dest_body=new(PointerFreeGC) XMLByte[output_length+1];
+			memcpy(dest_body, stack_body, output_length);
+			dest_body[output_length]=0;
+			return String::C((char*)dest_body, output_length);
+		}
+	}
 
 #ifdef PRECALCULATE_DEST_LENGTH
 	int dest_length=0;
@@ -996,6 +1037,19 @@ static size_t getDecNumLength(XMLCh UTF8Char){
 
 const String::C Charset::transcodeFromUTF8(const String::C src) const {
 	int src_length=src.length;
+	const int stack_limit=1024;
+	// короткие строки пишем в стек, чтобы не считать длину отдельным проходом
+	if(src_length<=stack_limit) {
+		XMLByte stack_body[stack_limit*6+1];
+		int input_length=src_length;
+		int output_length=src_length*6;
+		::transcodeFromUTF8((XMLByte*)src.str, input_length,
+			stack_body, output_length, tables);
+		XMLByte* dest_body=new(PointerFreeGC) XMLByte[output_length+1];
+		memcpy(dest_body, stack_body, output_length);
+		dest_body[output_length]=0;
+		return String::C((char*)dest_body, output_length);
+	}
 #ifdef PRECALCULATE_DEST_LENGTH
 	int dest_length=0;
 	for(UTF8_string_iterator i((XMLByte *)src.str, src_length); i.has_next(); ){

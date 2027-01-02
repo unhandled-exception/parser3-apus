@@ -426,11 +426,13 @@ static inline bool json_special_ascii(unsigned char c) {
 	return c<0x20 || c=='"' || c=='\\' || c=='/';
 }
 
+// при source не в UTF-8 безопасные байты копируются сериями без проверки UTF-8
 #define escape_fragment_utf8(action, special) \
+	const unsigned char high_limit=validate_utf8 ? 0x80 : 0xFF; \
 	for(; ptr<end; ) { \
 		if(!optimize) { \
 			const unsigned char* run=ptr; \
-			while(ptr<end && *ptr<0x80 && !special(*ptr)) \
+			while(ptr<end && *ptr<high_limit && !special(*ptr)) \
 				ptr++; \
 			if(ptr>run) { \
 				whitespace=false; \

@@ -2359,6 +2359,92 @@ static void test_nul_contract() {
 	}
 }
 
+static void test_transcode_and_unescape_fast_paths() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+
+	std::string unit="A";
+	unit+="Привет";
+	unit+="😀";
+	unit.push_back('\0');
+	unit+="x?";
+	std::string long_utf8;
+	for(int i=0; i<200; i++)
+		long_utf8+=unit;
+	CHECK(long_utf8.size()>2048);
+	String::C short_to_1251=Charset::transcode(String::C(unit.data(), unit.size()), utf8, win1251);
+	String::C long_to_1251=Charset::transcode(String::C(long_utf8.data(), long_utf8.size()), utf8, win1251);
+	std::string expected_1251;
+	for(int i=0; i<200; i++)
+		expected_1251+=bytes(short_to_1251);
+	CHECK_EQ(bytes(long_to_1251), expected_1251);
+
+	// Одиночные continuation-байты дают &#128;.. и требуют 6 байт выхода на байт входа.
+	std::string continuation_short(100, (char)0x80);
+	String::C cont_short=Charset::transcode(String::C(continuation_short.data(), continuation_short.size()), utf8, win1251);
+	std::string expected_continuation;
+	for(int i=0; i<100; i++)
+		expected_continuation+="&#128;";
+	CHECK_EQ(bytes(cont_short), expected_continuation);
+	std::string continuation_long(1200, (char)0x80);
+	String::C cont_long=Charset::transcode(String::C(continuation_long.data(), continuation_long.size()), utf8, win1251);
+	expected_continuation.clear();
+	for(int i=0; i<1200; i++)
+		expected_continuation+="&#128;";
+	CHECK_EQ(bytes(cont_long), expected_continuation);
+	for(int byte=0x80; byte<=0x9F; byte++) {
+		std::string lone(200, (char)byte);
+		String::C lone_out=Charset::transcode(String::C(lone.data(), lone.size()), utf8, win1251);
+		std::string lone_expected;
+		std::string entity="&#"+std::to_string(byte)+";";
+		for(int i=0; i<200; i++)
+			lone_expected+=entity;
+		CHECK_EQ(bytes(lone_out), lone_expected);
+	}
+
+	std::string all_1251;
+	for(int byte=0; byte<256; byte++)
+		all_1251.push_back((char)byte);
+	std::string long_1251;
+	for(int i=0; i<10; i++)
+		long_1251+=all_1251;
+	String::C short_to_utf8=Charset::transcode(String::C(all_1251.data(), all_1251.size()), win1251, utf8);
+	String::C long_to_utf8=Charset::transcode(String::C(long_1251.data(), long_1251.size()), win1251, utf8);
+	std::string expected_utf8;
+	for(int i=0; i<10; i++)
+		expected_utf8+=bytes(short_to_utf8);
+	CHECK_EQ(bytes(long_to_utf8), expected_utf8);
+
+	std::string short_plain="abc def";
+	size_t out_length=0;
+	char* unescaped=unescape_chars(short_plain.c_str(), (int)short_plain.size(), &utf8, UNESCAPE_PLUS, &out_length);
+	CHECK_EQ(std::string(unescaped, out_length), short_plain);
+	std::string long_plain(300, 'z');
+	unescaped=unescape_chars(long_plain.c_str(), (int)long_plain.size(), &utf8, UNESCAPE_PLUS, &out_length);
+	CHECK_EQ(std::string(unescaped, out_length), long_plain);
+
+	std::string short_escaped="a+b%20c";
+	std::string expected_short="a b c";
+	unescaped=unescape_chars(short_escaped.c_str(), (int)short_escaped.size(), &utf8, UNESCAPE_PLUS, &out_length);
+	CHECK_EQ(std::string(unescaped, out_length), expected_short);
+	std::string long_escaped(100, 'q');
+	long_escaped+="+%41";
+	std::string expected_long(100, 'q');
+	expected_long+=" A";
+	unescaped=unescape_chars(long_escaped.c_str(), (int)long_escaped.size(), &utf8, UNESCAPE_PLUS, &out_length);
+	CHECK_EQ(std::string(unescaped, out_length), expected_long);
+
+	std::string js_escaped(100, 'x');
+	js_escaped+="\\u0410";
+	std::string expected_js(100, 'x');
+	expected_js+="А";
+	unescaped=unescape_chars(js_escaped.c_str(), (int)js_escaped.size(), &utf8, UNESCAPE_JS, &out_length);
+	CHECK_EQ(std::string(unescaped, out_length), expected_js);
+	std::string nul_input("A\0B", 3);
+	unescaped=unescape_chars(nul_input.data(), (int)nul_input.size(), &utf8, UNESCAPE_DEFAULT, &out_length);
+	CHECK_EQ(std::string(unescaped, out_length), nul_input);
+}
+
 static void test_unescape_nul() {
 	Charset& utf8=pa_charsets.get_direct("UTF-8");
 
@@ -2634,6 +2720,7 @@ int main() {
 	run_test("taint_conversion", test_taint_conversion);
 	run_test("nul_contract", test_nul_contract);
 	run_test("unescape_nul", test_unescape_nul);
+	run_test("transcode_and_unescape_fast_paths", test_transcode_and_unescape_fast_paths);
 	run_test("shared_data_and_state", test_shared_data_and_state);
 	run_test("shared_data_and_state_extended", test_shared_data_and_state_extended);
 	run_test("utf8_matrix_and_caches", test_utf8_matrix_and_caches);
