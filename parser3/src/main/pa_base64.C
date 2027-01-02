@@ -151,6 +151,24 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
 
 	/* convert 4 base64 bytes to 3 normal bytes */
 	while (inptr < inend) {
+		if(state == 0) {
+			while (inend - inptr >= 4) {
+				uchar c0 = abc_rank[inptr[0]];
+				uchar c1 = abc_rank[inptr[1]];
+				uchar c2 = abc_rank[inptr[2]];
+				uchar c3 = abc_rank[inptr[3]];
+				// допустимые символы имеют ранги 0–63, управляющие — 253–255
+				if((c0 | c1 | c2 | c3) >= 64)
+					break;
+				*outptr++ = (uchar)((c0 << 2) | (c1 >> 4));
+				*outptr++ = (uchar)(((c1 & 0x0f) << 4) | (c2 >> 2));
+				*outptr++ = (uchar)(((c2 & 0x03) << 6) | c3);
+				inptr += 4;
+			}
+			if(inptr == inend)
+				break;
+		}
+
 		uchar c = abc_rank[*inptr++];
 		switch(c) {
 			case 255: // non-base64 and non-whitespace chars. not allowed in strict mode

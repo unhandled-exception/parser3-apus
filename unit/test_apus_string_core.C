@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "pa_common.h"
+#include "pa_base64.h"
 #include "pa_string.h"
 #include "pa_dictionary.h"
 #include "pa_exception.h"
@@ -237,6 +238,159 @@ static void test_body_and_cord() {
 	CHECK_EQ(bytes(from_cord), std::string("hello world"));
 	CHECK_EQ(CORD_len(cat), 11u);
 	CHECK_STREQ(CORD_to_const_char_star(cat, CORD_len(cat)), "hello world");
+}
+
+static std::string base64_encode_string(const std::string& input, Base64Options options) {
+	char* encoded=pa_base64_encode(input.data(), input.size(), options);
+	return std::string(encoded ? encoded : "");
+}
+
+static std::string base64_decode_string(const std::string& input, Base64Options options) {
+	char* result=0;
+	size_t length=pa_base64_decode(input.data(), input.size(), result, options);
+	return std::string(result ? result : "", length);
+}
+
+static std::string reference_base64_encode(const std::string& input, Base64Options options) {
+	const char* abc=options.abc;
+	std::string result;
+	int groups=0;
+	size_t i=0;
+	for(; i+3<=input.size(); i+=3) {
+		unsigned int c1=(unsigned char)input[i];
+		unsigned int c2=(unsigned char)input[i+1];
+		unsigned int c3=(unsigned char)input[i+2];
+		result+=abc[c1 >> 2];
+		result+=abc[(c2 >> 4) | ((c1 & 0x3) << 4)];
+		result+=abc[((c2 & 0x0f) << 2) | (c3 >> 6)];
+		result+=abc[c3 & 0x3f];
+		if(++groups >= 19 && options.wrap) {
+			result+='\n';
+			groups=0;
+		}
+	}
+	if(i+2==input.size()) {
+		unsigned int c1=(unsigned char)input[i];
+		unsigned int c2=(unsigned char)input[i+1];
+		result+=abc[c1 >> 2];
+		result+=abc[(c2 >> 4) | ((c1 & 0x3) << 4)];
+		result+=abc[(c2 & 0x0f) << 2];
+		if(options.pad)
+			result+='=';
+	} else if(i+1==input.size()) {
+		unsigned int c1=(unsigned char)input[i];
+		result+=abc[c1 >> 2];
+		result+=abc[(c1 & 0x3) << 4];
+		if(options.pad)
+			result+="==";
+	}
+	return result;
+}
+
+static void check_base64_error(const std::string& input, Base64Options options, const char* expected_comment) {
+	bool thrown=false;
+	try {
+		base64_decode_string(input, options);
+	} catch(const Exception& e) {
+		thrown=true;
+		CHECK_STREQ(e.type(), BASE64_FORMAT);
+		CHECK_STREQ(e.comment(), expected_comment);
+	}
+	CHECK(thrown);
+}
+
+static void test_base64_fast_paths() {
+	for(size_t length=0; length<=200; length++) {
+		std::string input;
+		input.reserve(length);
+		for(size_t i=0; i<length; i++)
+			input.push_back((char)((i * 37u + 11u) & 0xffu));
+		for(int mode=0; mode<5; mode++) {
+			Base64Options encode_options(mode!=1 && mode!=4);
+			encode_options.pad=mode!=2 && mode!=4;
+			if(mode>=3)
+				encode_options.set_url_safe_abc();
+			std::string encoded=base64_encode_string(input, encode_options);
+			CHECK_EQ(encoded, reference_base64_encode(input, encode_options));
+
+			Base64Options decode_options;
+			if(mode>=3)
+				decode_options.set_url_safe_abc();
+			std::string decoded=base64_decode_string(encoded, decode_options);
+			CHECK_EQ(decoded, input);
+		}
+	}
+	// Встроенный NUL: C++ API кодирует и декодирует по длине, а не по strlen.
+	std::string with_nul("a\0b\0c", 5);
+	std::string encoded_nul=base64_encode_string(with_nul, Base64Options(false));
+	CHECK_EQ(encoded_nul, std::string("YQBiAGM="));
+	CHECK_EQ(base64_decode_string(encoded_nul, Base64Options()), with_nul);
+
+	// Результат декодирования содержит NUL и завершается нулём для текстового API.
+	char* nul_result=0;
+	size_t nul_length=pa_base64_decode("AA==", 4, nul_result, Base64Options());
+	CHECK_EQ(nul_length, 1u);
+	CHECK(nul_result!=0);
+	if(nul_result) {
+		CHECK_EQ(nul_result[0], '\0');
+		CHECK_EQ(nul_result[1], '\0');
+	}
+
+	// Whitespace в любой позиции, включая переводы строк после групп и между '='.
+	Base64Options permissive;
+	std::string clean="YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=";
+	CHECK_EQ(base64_decode_string(clean, permissive), std::string("abcdefghijklmnopqrstuvwxyz"));
+	CHECK_EQ(base64_decode_string(" YW\tJj\r\n", permissive), std::string("abc"));
+	CHECK_EQ(base64_decode_string("YWJj\nZGVm", permissive), std::string("abcdef"));
+	CHECK_EQ(base64_decode_string("YQ = =", permissive), std::string("a"));
+	CHECK_EQ(base64_decode_string("YQ==\r\n", permissive), std::string("a"));
+	Base64Options strict_ws;
+	strict_ws.strict=true;
+	CHECK_EQ(base64_decode_string("YW\nJj", strict_ws), std::string("abc"));
+	CHECK_EQ(base64_decode_string("YQ=\n=", strict_ws), std::string("a"));
+
+	// Невалидные символы в режиме non-strict пропускаются, быстрый путь продолжает работу.
+	CHECK_EQ(base64_decode_string("YWJj!ZGVm", permissive), std::string("abcdef"));
+	CHECK_EQ(base64_decode_string("YW!Jj", permissive), std::string("abc"));
+	CHECK_EQ(base64_decode_string("YW=Fh", permissive), std::string("aaa"));
+
+	// Недостающий padding и url-safe алфавит.
+	Base64Options unpadded_strict;
+	unpadded_strict.strict=true;
+	unpadded_strict.pad=false;
+	CHECK_EQ(base64_decode_string("YQ", unpadded_strict), std::string("a"));
+	CHECK_EQ(base64_decode_string("YWE", unpadded_strict), std::string("aa"));
+	Base64Options strict_padded;
+	strict_padded.strict=true;
+	check_base64_error("YQ", strict_padded, "Unexpected end of chars");
+	check_base64_error("YWE", strict_padded, "Unexpected end of chars");
+	Base64Options url_safe;
+	url_safe.set_url_safe_abc();
+	CHECK_EQ(base64_decode_string("-_8=", url_safe), std::string("\xFB\xFF", 2));
+	CHECK_EQ(base64_decode_string("+/8=", Base64Options()), std::string("\xFB\xFF", 2));
+	Base64Options url_strict;
+	url_strict.strict=true;
+	url_strict.set_url_safe_abc();
+	check_base64_error("8+/", url_strict, "Invalid base64 char on position 1 is detected");
+
+	// Точные тексты ошибок BASE64_FORMAT в strict-режиме.
+	check_base64_error("YW!Jj", strict_ws, "Invalid base64 char on position 2 is detected");
+	check_base64_error("=YWFh", strict_ws, "Unexpected '=' on position 0 is detected");
+	check_base64_error("Y===WFh", strict_ws, "Unexpected '=' on position 1 is detected");
+	check_base64_error("YW=Fh", strict_ws, "Unexpected '=' on position 2 is detected");
+	check_base64_error("YQ=", strict_ws, "Unexpected end of chars");
+	check_base64_error("Y", strict_ws, "Unexpected end of chars");
+	check_base64_error("YWJjZGVm!", strict_ws, "Invalid base64 char on position 8 is detected");
+	check_base64_error("YWJjZGVm=", strict_ws, "Unexpected '=' on position 8 is detected");
+	check_base64_error("YWJjZGVmZg", strict_ws, "Unexpected end of chars");
+
+	// fix_line_breaks после декодирования: \r\n и одиночный \r переходят в \n.
+	std::string line_breaks=base64_decode_string("YQ0KYg1jCg==", Base64Options());
+	CHECK_EQ(line_breaks, std::string("a\r\nb\rc\n"));
+	size_t line_length=line_breaks.size();
+	fix_line_breaks(&line_breaks[0], line_length);
+	line_breaks.resize(line_length);
+	CHECK_EQ(line_breaks, std::string("a\nb\nc\n"));
 }
 
 static void test_charsets() {
@@ -2787,6 +2941,7 @@ int main() {
 	run_test("cord_extended", test_cord_extended);
 	run_test("charsets", test_charsets);
 	run_test("charset_extended", test_charset_extended);
+	run_test("base64_fast_paths", test_base64_fast_paths);
 	run_test("charset_calc_lengths", test_charset_calc_lengths);
 	run_test("taint_and_languages", test_taint_and_languages);
 	run_test("languages_invariants", test_languages_invariants);

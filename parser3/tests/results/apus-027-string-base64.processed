@@ -1,0 +1,51 @@
+Content-Type: text/html
+Content-Length: 1272
+
+enc-empty: []
+enc-a: [YQ==]
+enc-ab: [YWI=]
+enc-abc: [YWJj]
+enc-default: [aGVsbG8gd29ybGQ=]
+enc-nowrap: [aGVsbG8gd29ybGQ=]
+enc-nopad: [aGVsbG8gd29ybGQ]
+enc-bin: [+/8=]
+enc-bin-url: [-_8=]
+line56-len: [76]
+line56-nl: [-1]
+line57-len: [77]
+line57-nl: [76]
+line58-len: [81]
+line58-nl: [76]
+line171-len: [231]
+line171-nl: [76]
+d56: yes
+d57: yes
+d58: yes
+d171: yes
+ws: [abc]
+non-strict-invalid: [abcdef]
+non-strict-crlf: [abcdef]
+linebreak-len: [6]
+linebreak-fixed: yes
+linebreak-js: [a%0Ab%0Ac%0A]
+strict-unpadded: [a]
+url-safe-len: [0]
+url-safe-match: yes
+strict-invalid: Exception type: base64.format,
+Source: base64,
+Comment: Invalid base64 char on position 2 is detected
+strict-padding: Exception type: base64.format,
+Source: base64,
+Comment: Unexpected end of chars
+strict-eq: Exception type: base64.format,
+Source: base64,
+Comment: Unexpected '=' on position 2 is detected
+strict-after-group-invalid: Exception type: base64.format,
+Source: base64,
+Comment: Invalid base64 char on position 8 is detected
+strict-after-group-eq: Exception type: base64.format,
+Source: base64,
+Comment: Unexpected '=' on position 8 is detected
+nul-decode: Exception type: parser.runtime,
+Source: base64,
+Comment: Invalid \x00 character found while decoding to string. Decode to file instead.
