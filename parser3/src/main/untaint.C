@@ -560,7 +560,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 	case String::L_REGEX:
 		// tainted, untaint language: regex
 		escape_fragment(switch(c) {
-			case '\0': to_char('?'); break;
+			case '\0': to_string("\\?"); break;
 			default:
 				if(need_regex_escape(c))
 					to_char('\\');

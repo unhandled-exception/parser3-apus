@@ -8,7 +8,7 @@ description: >
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
   version: "0.9.0-dev"
-  updated: "2027-01-01"
+  updated: "2027-01-02"
 ---
 
 # Parser3: правила для агента
@@ -671,10 +671,11 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   экранирования для доверенных данных (JSON, шаблоны, логи). Не применяй к
   пользовательскому вводу.
 - NUL внутри tainted-строки не обрывает untaint: HTML, HTTP-header,
-  mail-header, SQL, regex и parser-code заменяют его на `?`, JS — на `\x00`,
-  URI и cookie без charsets — на `%00`, UTF-8 JSON — на `\u0000`, XML — на `!`,
-  file-spec — на `_00`; `as-is`/`clean`/`optimized-as-is` сохраняют его как
-  есть, а `optimized-html`/`optimized-xml` используют правила HTML/XML.
+  mail-header, SQL и parser-code заменяют его на `?`, regex — на
+  экранированный `\?`, JS — на `\x00`, URI и cookie без charsets — на `%00`,
+  UTF-8 JSON — на `\u0000`, XML — на `!`, file-spec — на `_00`;
+  `as-is`/`clean`/`optimized-as-is` сохраняют его как есть, а
+  `optimized-html`/`optimized-xml` используют правила HTML/XML.
 - В SQL тексте значения подставляй через `'^taint[$value]'`; `^taint[as-is][$value]`
   используй только для доверенных фрагментов. Для `L_SQL` нужен активный
   SQL-коннект; без него ошибка `untaint in SQL language failed - no connection

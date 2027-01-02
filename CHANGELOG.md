@@ -27,6 +27,13 @@
 
 ### Исправлено
 
+- `untaint` `L_REGEX` заменяет NUL на экранированный `\?` (`A\0B` →
+  `A\?B`), сохраняя контракт #830 «NUL → ?»; 12 находок
+  `unsafe regex escaping` security-oracle #767 закрыто, оставшиеся 58
+  относятся к #861. Обновлены `test_nul_contract`, golden
+  `apus-026-string-regex-nul`, `docs/parser3-diff.md`, `skills/parser3-apus`
+  и standalone-патч `0011-unescape-nul` (#862).
+
 - untaint `L_JS`/`L_JSON` при UTF-8 source/client проверяет UTF-8 и заменяет
   невалидные последовательности на U+FFFD: `case '\xFF'` в JS и сырые
   невалидные байты JSON устранены, U+2028/U+2029 по-прежнему экранируются;

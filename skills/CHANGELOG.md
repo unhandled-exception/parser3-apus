@@ -22,6 +22,8 @@
 
 ### Исправлено
 
+- `parser3-apus`: untaint regex заменяет NUL на экранированный `\?` вместо
+  сырого `?` (контракт «NUL → ?» сохранён).
 - `parser3-apus`: `^string:unescape` и `^string:js-unescape` сохраняют NUL
   (`%00`) и байты после него с фактической длиной, включая ведущий NUL.
 - `parser3-apus`: untaint сохраняет NUL и хвост строки с представлением NUL

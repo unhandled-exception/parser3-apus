@@ -1,0 +1,6 @@
+Content-Type: text/html
+Content-Length: 45
+
+escaped: [A\?B]
+match-count: 1
+wrong-count: 0
