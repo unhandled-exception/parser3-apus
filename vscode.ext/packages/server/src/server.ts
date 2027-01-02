@@ -330,6 +330,24 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let clientSupportsWorkspaceFolders = false;
   let workspaceFoldersSubscribed = false;
   let suppressCatalogWorkspaceTask = false;
+  let stateQueueTail: Promise<void> = Promise.resolve();
+  let stateQueueDepth = 0;
+  const enqueueStateTask = <T>(task: () => Promise<T> | T): Promise<T> => {
+    const run = async (): Promise<T> => {
+      stateQueueDepth++;
+      try {
+        return await task();
+      } finally {
+        stateQueueDepth--;
+      }
+    };
+    const result = stateQueueTail.then(run, run);
+    stateQueueTail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
   const runWorkspaceTask = <T>(task: () => Promise<T>): Promise<T> => {
     const execute = async (): Promise<T> => {
       workspaceBusy = true;
@@ -339,32 +357,16 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         workspaceBusy = false;
       }
     };
-    const run = workspaceReady.then(execute, execute);
+    if (stateQueueDepth > 0) return execute();
+    const run = enqueueStateTask(execute);
     workspaceReady = run.then(
       () => undefined,
       () => undefined,
     );
     return run;
   };
-  let stateQueueTail: Promise<void> = Promise.resolve();
-  let stateQueueStarted: Promise<void> | undefined;
-  const enqueueStateTask = <T>(task: () => Promise<T> | T): Promise<T> => {
-    const run = async (): Promise<T> => {
-      if (!stateQueueStarted) stateQueueStarted = workspaceReady.catch(() => undefined);
-      await stateQueueStarted;
-      return await task();
-    };
-    const result = stateQueueTail.then(run, run);
-    stateQueueTail = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
-  };
   const enqueueAfterCurrent = <T>(task: () => Promise<T> | T): void => {
-    setImmediate(() => {
-      void enqueueStateTask(task);
-    });
+    void enqueueStateTask(task);
   };
   const output = (level: 'info' | 'warn' | 'error', message: string): void => {
     const text = `[${level}] ${message}`;
@@ -1396,6 +1398,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       });
     catalogManager.subscribe((_snapshot, errors) => {
       if (suppressCatalogWorkspaceTask) return;
+      diagnosticsEpoch++;
       markMetadataDirty();
       const version = workspaceMutationVersion;
       void runWorkspaceTask(async () => {
@@ -1513,6 +1516,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (metadataRefreshTimer) clearTimeout(metadataRefreshTimer);
     if (incrementalSyncTimer) clearTimeout(incrementalSyncTimer);
     if (workspaceWatcherTimer) clearTimeout(workspaceWatcherTimer);
+    for (const state of pendingStates.values()) {
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = undefined;
+    }
     documents.dispose();
     catalogManager?.dispose();
     for (const watcher of fileWatchers) {
