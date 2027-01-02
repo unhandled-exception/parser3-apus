@@ -1300,10 +1300,31 @@ size_t getUTF8CharPos(const XMLByte* srcBegin, const XMLByte* srcEnd, size_t byt
 }
 
 size_t lengthUTF8(const XMLByte* srcBegin, const XMLByte* srcEnd){
+	if(!srcBegin)
+		return 0;
 	size_t size=0;
-	while(skipUTF8Char(srcBegin, srcEnd))
+	const XMLByte* ptr=srcBegin;
+	while(ptr<srcEnd) {
+		if(*ptr<0x80) {
+			const XMLByte* asciiBegin=ptr;
+			while(ptr+8<=srcEnd) {
+				uint64_t word;
+				memcpy(&word, ptr, sizeof(word));
+				if(word & 0x8080808080808080ULL)
+					break;
+				ptr+=8;
+			}
+			while(ptr<srcEnd && *ptr<0x80)
+				ptr++;
+			size+=(size_t)(ptr-asciiBegin);
+			continue;
+		}
+		unsigned int trailingBytes=gUTFBytes[*ptr]+1;
+		if(trailingBytes>(size_t)(srcEnd-ptr))
+			break;
+		ptr+=trailingBytes;
 		size++;
-
+	}
 	return size;
 }
 

@@ -664,6 +664,38 @@ static void test_utf8_matrix_and_caches() {
 
 }
 
+static void test_length_utf8_ascii_scan() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	for(size_t n=0; n<=20; n++) {
+		std::string input(n, 'a');
+		String flat=make_cord_string(input, String::L_CLEAN);
+		String rope=make_rope_string(input, String::L_CLEAN);
+		CHECK_EQ(flat.length(utf8), n);
+		CHECK_EQ(rope.length(utf8), n);
+	}
+	std::string mixed=std::string(17, 'a') + "Привет" + std::string(9, 'b') +
+		std::string("\xF8\x88\x80\x80\x80", 5) + std::string("\xE2\x80", 2);
+	String flat=make_cord_string(mixed, String::L_CLEAN);
+	String rope=make_rope_string(mixed, String::L_CLEAN);
+	CHECK_EQ(flat.length(utf8), 17u + 6u + 9u + 1u);
+	CHECK_EQ(rope.length(utf8), 17u + 6u + 9u + 1u);
+	CHECK_EQ(bytes(flat.mid(utf8, 0, 17u + 6u + 9u + 1u)), mixed.substr(0, 17u + 12u + 9u + 5u));
+
+	// NUL — обычный ASCII-байт; legacy-лиды 0xF8–0xFF дают 5–6-байтный символ,
+	// а обрезанный хвост после ASCII-серии не считается символом.
+	std::string with_nul("ab\0cd", 5);
+	CHECK_EQ(make_cord_string(with_nul, String::L_CLEAN).length(utf8), 5u);
+	CHECK_EQ(make_cord_string(with_nul, String::L_CLEAN).mid(utf8, 0, 5).length(utf8), 5u);
+	for(unsigned int lead=0xF8; lead<=0xFF; lead++) {
+		size_t bytes_count=lead<0xFC ? 5u : 6u;
+		std::string sequence(1, (char)lead);
+		sequence.append(bytes_count-1, '\x80');
+		CHECK_EQ(make_cord_string(std::string(9, 'a') + sequence, String::L_CLEAN).length(utf8), 10u);
+		CHECK_EQ(make_rope_string(std::string(9, 'a') + sequence, String::L_CLEAN).length(utf8), 10u);
+		CHECK_EQ(make_cord_string(std::string(9, 'a') + sequence.substr(0, bytes_count-1), String::L_CLEAN).length(utf8), 9u);
+	}
+}
+
 static void test_utf8_truncated_bounds() {
 	Charset& utf8=pa_charsets.get_direct("UTF-8");
 	struct Truncated_sample {
@@ -2389,6 +2421,7 @@ int main() {
 	run_test("shared_data_and_state", test_shared_data_and_state);
 	run_test("shared_data_and_state_extended", test_shared_data_and_state_extended);
 	run_test("utf8_matrix_and_caches", test_utf8_matrix_and_caches);
+	run_test("length_utf8_ascii_scan", test_length_utf8_ascii_scan);
 	run_test("utf8_truncated_bounds", test_utf8_truncated_bounds);
 	run_test("more_languages_and_whitespace", test_more_languages_and_whitespace);
 	TEST_DONE("apus string core");
