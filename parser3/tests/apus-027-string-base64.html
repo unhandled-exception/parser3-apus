@@ -1,0 +1,71 @@
+@main[]
+$request:charset[UTF-8]
+$response:charset[UTF-8]
+
+$v_empty[]
+$v_a[a]
+$v_ab[ab]
+$v_abc[abc]
+$v_hello[hello world]
+enc-empty: [^v_empty.base64[]]
+enc-a: [^v_a.base64[]]
+enc-ab: [^v_ab.base64[]]
+enc-abc: [^v_abc.base64[]]
+enc-default: [^v_hello.base64[]]
+enc-nowrap: [^v_hello.base64[ $.wrap(false) ]]
+enc-nopad: [^v_hello.base64[ $.pad(false) ]]
+
+$v_bin[^#FB^#FF]
+enc-bin: [^v_bin.base64[]]
+enc-bin-url: [^v_bin.base64[ $.url-safe(true) ]]
+
+$line56[]
+^for[i](0;55){$line56[${line56}x]}
+$line57[]
+^for[i](0;56){$line57[${line57}x]}
+$line58[]
+^for[i](0;57){$line58[${line58}x]}
+$line171[]
+^for[i](0;170){$line171[${line171}x]}
+$e56[^line56.base64[]]
+$e57[^line57.base64[]]
+$e58[^line58.base64[]]
+$e171[^line171.base64[]]
+line56-len: [^e56.length[]]
+line56-nl: [^e56.pos[^#0A]]
+line57-len: [^e57.length[]]
+line57-nl: [^e57.pos[^#0A]]
+line58-len: [^e58.length[]]
+line58-nl: [^e58.pos[^#0A]]
+line171-len: [^e171.length[]]
+line171-nl: [^e171.pos[^#0A]]
+d56: ^if(^string:base64[$e56] eq $line56){yes}{no}
+d57: ^if(^string:base64[$e57] eq $line57){yes}{no}
+d58: ^if(^string:base64[$e58] eq $line58){yes}{no}
+d171: ^if(^string:base64[$e171] eq $line171){yes}{no}
+
+$ws[  YW^#0A Jj^#09 ]
+ws: [^string:base64[$ws]]
+$invalid[YWJj!ZGVm]
+non-strict-invalid: [^string:base64[$invalid]]
+$ws2[YWJj^#0D^#0A ZGVm]
+non-strict-crlf: [^string:base64[$ws2]]
+
+$lb[^string:base64[YQ0KYg1jCg==]]
+$nl[^#0A]
+$expected_lb[a${nl}b${nl}c${nl}]
+linebreak-len: [^lb.length[]]
+linebreak-fixed: ^if($lb eq $expected_lb){yes}{no}
+linebreak-js: [^lb.js-escape[]]
+
+strict-unpadded: [^string:base64[YQ; $.strict(true) $.pad(false)]]
+$us[^string:base64[-_8=; $.url-safe(true)]]
+url-safe-len: [^us.length[]]
+url-safe-match: ^if($us eq $v_bin){yes}{no}
+
+strict-invalid: ^try-catch{^string:base64[YW!Jj; $.strict(true)]}
+strict-padding: ^try-catch{^string:base64[YQ; $.strict(true)]}
+strict-eq: ^try-catch{^string:base64[YW=Fh; $.strict(true)]}
+strict-after-group-invalid: ^try-catch{^string:base64[YWJjZGVm!; $.strict(true)]}
+strict-after-group-eq: ^try-catch{^string:base64[YWJjZGVm=; $.strict(true)]}
+nul-decode: ^try-catch{^string:base64[AA==]}
