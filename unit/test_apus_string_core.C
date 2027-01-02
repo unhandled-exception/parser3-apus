@@ -2115,6 +2115,75 @@ static void test_untaint_client_charsets() {
 	CHECK_EQ(untainted(cp1251, String::L_JSON, &cs_src_win_client_win), std::string("A\\u041FB"));
 }
 
+static void test_untaint_html_uri_as_is_batch() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+	Request_charsets cs(utf8, utf8, utf8);
+	Request_charsets cs1251(utf8, win1251, utf8);
+
+	std::string html_input("  a \t\n <&>\"'");
+	html_input.push_back('\0');
+	html_input+=" b\t c";
+	std::string html_plain("  a \t\n &lt;&amp;&gt;&quot;&apos;? b\t c");
+	std::string html_optimized("a &lt;&amp;&gt;&quot;&apos;? b\tc");
+	CHECK_EQ(untainted(html_input, String::L_HTML, &cs), html_plain);
+	CHECK_EQ(untainted(html_input, static_cast<String::Language>(String::L_HTML|String::L_OPTIMIZE_BIT), &cs), html_optimized);
+	String html_flat=make_cord_string(html_input, String::L_TAINTED);
+	CHECK_EQ(bytes(html_flat.cstr_to_string_body_untaint(String::L_HTML, 0, &cs)), html_plain);
+	String html_rope_input=make_rope_string("  a \t\n <&>\"' b\t c", String::L_TAINTED);
+	CHECK_EQ(bytes(html_rope_input.cstr_to_string_body_untaint(String::L_HTML, 0, &cs)),
+		std::string("  a \t\n &lt;&amp;&gt;&quot;&apos; b\t c"));
+	CHECK(language_oracle_ok(String::L_HTML, html_input, html_plain));
+
+	std::string uri_input="Az_-./*?";
+	uri_input.push_back('\0');
+	uri_input+="Привет";
+	std::string uri_expected="Az_-./*%3F%00%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82";
+	CHECK_EQ(untainted(uri_input, String::L_URI, &cs), uri_expected);
+	String uri_rope=make_rope_string("Az_-./*?Привет", String::L_TAINTED);
+	CHECK_EQ(bytes(uri_rope.cstr_to_string_body_untaint(String::L_URI, 0, &cs)),
+		std::string("Az_-./*%3F%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82"));
+	CHECK_EQ(untainted("Привет", String::L_URI, &cs1251), std::string("%CF%F0%E8%E2%E5%F2"));
+	CHECK(language_oracle_ok(String::L_URI, uri_input, uri_expected));
+
+	std::string as_is_input(" \t a  \n b ");
+	as_is_input.push_back('\0');
+	as_is_input+=" c";
+	std::string as_is_optimized("a b ");
+	as_is_optimized.push_back('\0');
+	as_is_optimized+=" c";
+	CHECK_EQ(untainted(as_is_input, String::L_AS_IS, &cs), as_is_input);
+	CHECK_EQ(untainted(as_is_input, static_cast<String::Language>(String::L_AS_IS|String::L_OPTIMIZE_BIT), &cs), as_is_optimized);
+	std::string as_is_rope_text(" \t a  \n b c");
+	String as_is_rope=make_rope_string(as_is_rope_text, String::L_TAINTED);
+	CHECK_EQ(bytes(as_is_rope.cstr_to_string_body_untaint(
+		static_cast<String::Language>(String::L_AS_IS|String::L_OPTIMIZE_BIT), 0, &cs)), std::string("a b c"));
+
+	String mixed_html("prefix <", String::L_CLEAN);
+	mixed_html.append(String("a&b", String::L_TAINTED), String::L_HTML);
+	mixed_html << String("> suffix", String::L_CLEAN);
+	CHECK_EQ(bytes(mixed_html.cstr_to_string_body_untaint(String::L_HTML, 0, &cs)),
+		std::string("prefix <a&amp;b> suffix"));
+
+	String mixed_uri("/q?", String::L_CLEAN);
+	mixed_uri.append(String("a b", String::L_TAINTED), String::L_URI);
+	mixed_uri << String("&x", String::L_CLEAN);
+	CHECK_EQ(bytes(mixed_uri.cstr_to_string_body_untaint(String::L_URI, 0, &cs)),
+		std::string("/q?a%20b&x"));
+
+	std::string long_fn_text(80, 'x');
+	long_fn_text[10]='&';
+	long_fn_text[40]='\0';
+	std::string long_fn_html(10, 'x');
+	long_fn_html+="&amp;";
+	long_fn_html+=std::string(29, 'x');
+	long_fn_html+="?";
+	long_fn_html+=std::string(39, 'x');
+	String long_fn=make_cord_string(long_fn_text, String::L_TAINTED);
+	CHECK_EQ(bytes(long_fn.cstr_to_string_body_untaint(String::L_HTML, 0, &cs)), long_fn_html);
+	CHECK_EQ(bytes(long_fn.cstr_to_string_body_untaint(String::L_AS_IS, 0, &cs)), long_fn_text);
+}
+
 static void test_untaint_utf8_buffered_paths() {
 	Charset& utf8=pa_charsets.get_direct("UTF-8");
 	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
@@ -2560,6 +2629,7 @@ int main() {
 	run_test("security_oracle", test_security_oracle);
 	run_test("security_oracle_extended", test_security_oracle_extended);
 	run_test("untaint_client_charsets", test_untaint_client_charsets);
+	run_test("untaint_html_uri_as_is_batch", test_untaint_html_uri_as_is_batch);
 	run_test("untaint_utf8_buffered_paths", test_untaint_utf8_buffered_paths);
 	run_test("taint_conversion", test_taint_conversion);
 	run_test("nul_contract", test_nul_contract);

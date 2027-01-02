@@ -110,8 +110,20 @@ inline bool need_file_encode(unsigned char c){
 #define is_drive_colon(c) false
 #endif
 
+inline bool whitespace_ascii(unsigned char c) {
+	return c==' ' || c=='\n' || c=='\t';
+}
+
+inline bool html_special_ascii(unsigned char c) {
+	return c=='\0' || c=='&' || c=='>' || c=='<' || c=='"' || c=='\'';
+}
+
+inline bool uri_safe_ascii(unsigned char c) {
+	return pa_isalnum(c) || c=='_' || c=='-' || c=='.' || c=='/' || c=='*';
+}
+
 inline bool need_uri_encode(unsigned char c){
-	return !(pa_isalnum(c) || strchr("_-./*", c));
+	return !uri_safe_ascii(c);
 }
 
 inline bool need_regex_escape(unsigned char c){
@@ -266,12 +278,31 @@ String& String::append_to(String& dest, Language ilang, bool forced) const {
 	return dest;
 }
 
-inline void ec_append(CORD_ec& result, bool& optimize, bool& whitespace, CORD_pos pos, size_t size) {
-	while(size--) {
-		CORD_ec_append(result, CORD_pos_fetch(pos));
-		CORD_next(pos);
+inline void append_as_is_bytes(CORD_ec& result, bool optimize, bool& whitespace, const char* data, size_t size) {
+	const unsigned char* ptr=(const unsigned char*)data;
+	const unsigned char* end=ptr+size;
+	if(!optimize) {
+		whitespace=false;
+		ec_append_bytes(result, data, size);
+		return;
+	}
+	while(ptr<end) {
+		if(whitespace_ascii(*ptr)) {
+			if(!whitespace) {
+				ec_append_raw(result, (char)*ptr);
+				whitespace=true;
+			}
+			ptr++;
+			continue;
+		}
+		const unsigned char* run=ptr++;
+		while(ptr<end && !whitespace_ascii(*ptr))
+			ptr++;
+		whitespace=false;
+		ec_append_bytes(result, (const char*)run, (size_t)(ptr-run));
 	}
 }
+
 inline void pa_CORD_pos_advance(CORD_pos pos, size_t n) {
 	while(true) {
 		long avail=CORD_pos_chars_left(pos);
@@ -460,7 +491,24 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 		// for ^process{body} evaluation
 
 		// tainted, untaint language: as-is
-		ec_append(info->result, optimize, whitespace, info->pos, fragment_length);
+		{
+			// идём по непрерывным листьям CORD без копирования всего фрагмента
+			size_t size=fragment_length;
+			while(size) {
+				long avail=CORD_pos_chars_left(info->pos);
+				if(avail<=0) {
+					char c=CORD_pos_fetch(info->pos);
+					CORD_next(info->pos);
+					append_as_is_bytes(info->result, optimize, whitespace, &c, 1);
+					size--;
+					continue;
+				}
+				size_t chunk=(size_t)avail<size?(size_t)avail:size;
+				append_as_is_bytes(info->result, optimize, whitespace, CORD_pos_cur_char_addr(info->pos), chunk);
+				CORD_pos_advance(info->pos, chunk);
+				size-=chunk;
+			}
+		}
 		break;
 	case String::L_FILE_SPEC:
 		// tainted, untaint language: file [name]
@@ -474,16 +522,28 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 	case String::L_URI:
 		// tainted, untaint language: uri
 		{
-			const char *fragment_str=info->body->mid(info->fragment_begin, fragment_length).cstr();
+			String::Body fragment_holder;
+			const char* fragment_str=fragment_bytes(info, fragment_length, fragment_holder);
 			// skip source [we use recoded version]
-			pa_CORD_pos_advance(info->pos, fragment_length);
+			if(fragment_length)
+				pa_CORD_pos_advance(info->pos, fragment_length);
 			String::C output(fragment_str, fragment_length);
 			if(info->charsets)
 				output=Charset::transcode(output, info->charsets->source(), info->charsets->client());
 
-			const char* output_end=output.str+output.length;
-			for(const char* src=output.str; src<output_end; src++) {
-				char c=*src;
+			const unsigned char* src=(const unsigned char*)output.str;
+			const unsigned char* output_end=src+output.length;
+			while(src<output_end) {
+				unsigned char c=*src;
+				if(c && !need_uri_encode(c)) {
+					const unsigned char* run=src++;
+					while(src<output_end && *src && !need_uri_encode(*src))
+						src++;
+					whitespace=false;
+					ec_append_bytes(info->result, (const char*)run, (size_t)(src-run));
+					continue;
+				}
+				src++;
 				if(!c) {
 					to_string("%00");
 					continue;
@@ -596,15 +656,64 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 		});
 		break;
 	case String::L_HTML:
-		escape_fragment(switch(c) {
-			case '&': to_string("&amp;");  break;
-			case '>': to_string("&gt;");  break;
-			case '<': to_string("&lt;");  break;
-			case '"': to_string("&quot;");  break;
-			case '\'': to_string("&apos;");  break;
-			case '\0': to_char('?'); break;
-			default: _default; break;
-		});
+		{
+			// лист читаем до сдвига pos: для function-узла CORD_next перезаписывает буфер
+			size_t size=fragment_length;
+			while(size) {
+				const unsigned char* ptr;
+				const unsigned char* end;
+				char single;
+				size_t chunk;
+				long avail=CORD_pos_chars_left(info->pos);
+				bool contiguous=avail>0;
+				if(!contiguous) {
+					single=CORD_pos_fetch(info->pos);
+					ptr=(const unsigned char*)&single;
+					chunk=1;
+				} else {
+					chunk=(size_t)avail<size?(size_t)avail:size;
+					ptr=(const unsigned char*)CORD_pos_cur_char_addr(info->pos);
+				}
+				size-=chunk;
+				end=ptr+chunk;
+				while(ptr<end) {
+					unsigned char c=*ptr;
+					if(!html_special_ascii(c) && !(optimize && whitespace_ascii(c))) {
+						const unsigned char* run=ptr++;
+						while(ptr<end && !html_special_ascii(*ptr) && !(optimize && whitespace_ascii(*ptr)))
+							ptr++;
+						whitespace=false;
+						ec_append_bytes(info->result, (const char*)run, (size_t)(ptr-run));
+						continue;
+					}
+					ptr++;
+					if(optimize && whitespace_ascii(c)) {
+						if(!whitespace) {
+							ec_append_raw(info->result, (char)c);
+							whitespace=true;
+						}
+						continue;
+					}
+					const char* literal=0;
+					size_t literal_length=0;
+					switch(c) {
+						case '&': literal="&amp;"; literal_length=5; break;
+						case '>': literal="&gt;"; literal_length=4; break;
+						case '<': literal="&lt;"; literal_length=4; break;
+						case '"': literal="&quot;"; literal_length=6; break;
+						case '\'': literal="&apos;"; literal_length=6; break;
+						case '\0': literal="?"; literal_length=1; break;
+						default: CORD_ec_append(info->result, (char)c); continue;
+					}
+					whitespace=false;
+					ec_append_bytes(info->result, literal, literal_length);
+				}
+				if(contiguous)
+					CORD_pos_advance(info->pos, chunk);
+				else
+					CORD_next(info->pos);
+			}
+		}
 		break;
 	case String::L_REGEX:
 		// tainted, untaint language: regex
